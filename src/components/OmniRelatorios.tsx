@@ -1,7 +1,7 @@
 'use client';
 
 import { useState } from 'react';
-import { BarChart3, Calendar, Download, EyeOff, MapPin, Search, ShoppingBag, TrendingUp } from 'lucide-react';
+import { BarChart3, Calendar, Download, Eye, EyeOff, MapPin, Search, ShoppingBag, TrendingUp, X } from 'lucide-react';
 import type { ComandaFantasma, Produto, Venda } from '@/lib/schemas';
 import type { ResumoDiaAnterior } from '@/lib/store';
 
@@ -22,6 +22,7 @@ export function OmniRelatorios({
 }) {
   const [buscaOrdem, setBuscaOrdem] = useState('');
   const [dataCalendario, setDataCalendario] = useState('');
+  const [comandaVisualizada, setComandaVisualizada] = useState<Venda | null>(null);
 
   const dataLocalIso = (iso: string) => {
     const d = new Date(iso);
@@ -494,11 +495,20 @@ export function OmniRelatorios({
           <div className="max-h-72 overflow-y-auto divide-y divide-zinc-100 border border-zinc-200 rounded-xl text-xs">
             {ordensFiltradas.map(v => (
               <div key={v.id} className="p-3 space-y-1">
-                <div className="flex flex-wrap justify-between gap-2 font-black text-zinc-900">
+                <div className="flex flex-wrap justify-between items-center gap-2 font-black text-zinc-900">
                   <span>
                     {v.id} • {v.clienteNome} {v.clienteTelefone ? `(${v.clienteTelefone})` : ''} • {v.loja || 'Loja 1'}
                   </span>
-                  <span className="text-[#8B0029]">R$ {v.total.toFixed(2)} • {v.pagamento}</span>
+                  <div className="flex items-center gap-2">
+                    <span className="text-[#8B0029]">R$ {v.total.toFixed(2)} • {v.pagamento}</span>
+                    <button
+                      type="button"
+                      onClick={() => setComandaVisualizada(v)}
+                      className="px-2 py-0.5 rounded-lg bg-zinc-900 hover:bg-[#8B0029] text-white text-[11px] font-bold inline-flex items-center gap-1 transition"
+                    >
+                      <Eye className="w-3 h-3" /> Ver Comanda
+                    </button>
+                  </div>
                 </div>
                 <div className="text-zinc-600">{v.itens.map(i => `${i.qtd}x ${i.nome}`).join(', ')}</div>
                 <div className="text-[11px] text-zinc-500">
@@ -511,6 +521,81 @@ export function OmniRelatorios({
           </div>
         )}
       </div>
+
+      {comandaVisualizada && (
+        <div className="fixed inset-0 z-50 bg-black/60 flex items-center justify-center p-4 no-print">
+          <div className="bg-white rounded-2xl max-w-md w-full p-5 shadow-2xl space-y-4">
+            <div className="flex items-center justify-between border-b border-zinc-200 pb-3">
+              <h3 className="text-base font-black text-zinc-900 flex items-center gap-2">
+                <Eye className="w-4 h-4 text-[#8B0029]" /> Visualizar Comanda Feita • #{comandaVisualizada.id}
+              </h3>
+              <button onClick={() => setComandaVisualizada(null)} className="p-1 rounded-lg hover:bg-zinc-100">
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            <div className="bg-amber-50/70 border border-amber-200 rounded-xl p-4 font-mono text-xs text-zinc-900 space-y-1.5 max-h-[60vh] overflow-y-auto">
+              <div className="text-center font-black border-b border-dashed border-zinc-400 pb-2">
+                <div>COMANDA DE PEDIDO • #{comandaVisualizada.id}</div>
+                <div className="text-[10px] font-normal">{new Date(comandaVisualizada.criadoEm).toLocaleString('pt-BR')}</div>
+              </div>
+              <div><strong>CLIENTE:</strong> {comandaVisualizada.clienteNome}</div>
+              <div><strong>FONE:</strong> {comandaVisualizada.clienteTelefone || 'Não informado'}</div>
+              <div><strong>TIPO:</strong> {comandaVisualizada.modalidade.toUpperCase()} • <strong>PAGTO:</strong> {comandaVisualizada.pagamento}</div>
+              <div><strong>LOJA:</strong> {comandaVisualizada.loja || 'Loja 1'}{comandaVisualizada.bairro ? ` • BAIRRO: ${comandaVisualizada.bairro}` : ''}</div>
+              {comandaVisualizada.motoboy && <div><strong>MOTOBOY:</strong> {comandaVisualizada.motoboy}</div>}
+              {comandaVisualizada.endereco && <div><strong>END:</strong> {comandaVisualizada.endereco}</div>}
+              <div className="border-t border-dashed border-zinc-400 pt-2 space-y-2">
+                <div className="font-black">ITENS:</div>
+                {comandaVisualizada.itens.map((it, idx) => (
+                  <div
+                    key={idx}
+                    className={`space-y-0.5 ${idx > 0 ? 'pt-2.5 mt-2.5 border-t border-dotted border-zinc-400' : ''}`}
+                  >
+                    <div className="flex justify-between font-bold">
+                      <span>{it.qtd}x {it.nome}</span>
+                      <span className="shrink-0 ml-2">R$ {(it.qtd * it.precoUnit).toFixed(2)}</span>
+                    </div>
+                    {it.observacao?.trim() && (
+                      <div className="text-[11px] font-bold text-[#8B0029] pl-2">OBS: {it.observacao.trim()}</div>
+                    )}
+                  </div>
+                ))}
+              </div>
+              {comandaVisualizada.observacao?.trim() && (
+                <div className="border-t border-dashed border-zinc-400 pt-1.5 font-bold text-[#8B0029]">
+                  OBS PEDIDO: {comandaVisualizada.observacao.trim()}
+                </div>
+              )}
+              <div className="border-t border-dashed border-zinc-400 pt-2 space-y-0.5">
+                {(comandaVisualizada.taxaEntrega ?? 0) > 0 && (
+                  <div className="flex justify-between"><span>TAXA ENT:</span><span>R$ {comandaVisualizada.taxaEntrega!.toFixed(2)}</span></div>
+                )}
+                {(comandaVisualizada.desconto ?? 0) > 0 && (
+                  <div className="flex justify-between"><span>DESCONTO:</span><span>-R$ {comandaVisualizada.desconto!.toFixed(2)}</span></div>
+                )}
+                <div className="flex justify-between text-sm font-black pt-1">
+                  <span>TOTAL:</span><span>R$ {comandaVisualizada.total.toFixed(2)}</span>
+                </div>
+                {(comandaVisualizada.valorPago ?? 0) > 0 && (
+                  <>
+                    <div className="flex justify-between"><span>VALOR PAGO:</span><span>R$ {comandaVisualizada.valorPago!.toFixed(2)}</span></div>
+                    <div className="flex justify-between text-sm font-black text-emerald-700">
+                      <span>TROCO:</span><span>R$ {(comandaVisualizada.troco ?? 0).toFixed(2)}</span>
+                    </div>
+                  </>
+                )}
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={() => setComandaVisualizada(null)}
+              className="w-full py-2.5 px-3 rounded-xl bg-zinc-900 hover:bg-[#8B0029] text-white text-xs font-bold transition"
+            >
+              Fechar
+            </button>
+          </div>
+        </div>
+      )}
 
       <div className="bg-white rounded-2xl border border-rose-200 p-5 shadow-xs space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-2">

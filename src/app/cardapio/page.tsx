@@ -71,11 +71,22 @@ export default function CardapioDigitalPage() {
     setBordaId(0);
   };
 
+  const isPizzaDoce = (p: Produto) =>
+    p.categoria === 'Pizzas Doces' ||
+    (p.categoria === 'Broto' &&
+      /nutel|morango|chocolate|banana|ouro branco|prest[ií]gio|brigadeiro|romeu|doce|confete|m&m|pa[cç]oca|sensa[cç][aã]o|beijinho|dois amores|ovomaltine|churros/i.test(
+        `${p.nome} ${p.descricao || ''}`
+      ));
+
   const categorias = ['Todas', ...Array.from(new Set(produtos.map(p => p.categoria)))];
   const filtrados = ordenarProdutosAlfabeticamente(
-    produtos.filter(
-      p => (categoria === 'Todas' || p.categoria === categoria) && p.nome.toLowerCase().includes(busca.toLowerCase())
-    )
+    produtos.filter(p => {
+      const matchCat =
+        categoria === 'Todas' ||
+        p.categoria === categoria ||
+        (categoria === 'Pizzas Doces' && isPizzaDoce(p));
+      return matchCat && p.nome.toLowerCase().includes(busca.toLowerCase());
+    })
   );
 
   const alterarQtd = (id: number, delta: number) => {

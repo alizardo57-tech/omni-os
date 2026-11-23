@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
-import { Plus, Minus, Trash2, Printer, CheckCircle2, Clock, MapPin, MessageCircle, Flame, Bike, Search, X } from 'lucide-react';
+import { Plus, Minus, Trash2, Printer, CheckCircle2, Clock, MapPin, MessageCircle, Flame, Bike, Search, Eye, X } from 'lucide-react';
 import type { Cliente, Produto, Venda } from '@/lib/schemas';
 import type { CaixaAbertura } from '@/lib/store';
 import { ordenarProdutosAlfabeticamente } from '@/lib/ordenacao';
@@ -69,9 +69,11 @@ export function OmniVendasPdv({
   const [avulsoBuilderNome, setAvulsoBuilderNome] = useState('');
   const [avulsoBuilderValor, setAvulsoBuilderValor] = useState('');
   const [clienteSalvoMsg, setClienteSalvoMsg] = useState<string | null>(null);
+  const [clienteSelecionadoId, setClienteSelecionadoId] = useState<string | null>(null);
   const [mostrarSugestoesCliente, setMostrarSugestoesCliente] = useState(false);
   const [mostrarSugestoesBairro, setMostrarSugestoesBairro] = useState(false);
   const [previaComandaAberta, setPreviaComandaAberta] = useState(false);
+  const [comandaVisualizada, setComandaVisualizada] = useState<Venda | null>(null);
   const [mostrarFantasmas, setMostrarFantasmas] = useState(false);
   const [pedidoParaExcluir, setPedidoParaExcluir] = useState<Venda | null>(null);
   const [passoExclusao, setPassoExclusao] = useState<1 | 2>(1);
@@ -130,31 +132,69 @@ export function OmniVendasPdv({
   const [buscaPdv, setBuscaPdv] = useState('');
   const [catPdv, setCatPdv] = useState('Todas');
 
-  const categoriasPdv = ['Todas', ...Array.from(new Set(produtos.map(p => p.categoria)))];
+  const isBroto = (p: Produto) =>
+    /^broto$/i.test((p.categoria || '').trim()) || /^broto\b/i.test((p.nome || '').trim());
+
+  const isBebida = (p: Produto) =>
+    /^bebidas$/i.test((p.categoria || '').trim()) || /\bkuat\b/i.test(p.nome || '');
+
+  const isPizzaDoce = (p: Produto) =>
+    /^pizzas doces$/i.test((p.categoria || '').trim()) ||
+    (/nutel/i.test(p.nome || '') && !isBroto(p)) ||
+    (isBroto(p) &&
+      /nutel|morango|chocolate|banana|ouro branco|prest[ií]gio|brigadeiro|romeu|doce|confete|m&m|pa[cç]oca|sensa[cç][aã]o|beijinho|dois amores|ovomaltine|churros/i.test(
+        `${p.nome} ${p.descricao || ''}`
+      ));
+
+  const isPizzaSalgadaGrande = (p: Produto) =>
+    /^pizzas salgadas$/i.test((p.categoria || '').trim()) && !isBroto(p) && !isPizzaDoce(p);
+
+  const categoriasPdv = ['Todas', 'Pizzas Salgadas', 'Pizzas Doces', 'Broto', 'Bebidas', 'Bordas Recheadas', 'Trufas'];
   const produtosPdv = ordenarProdutosAlfabeticamente(
-    produtos.filter(
-      p => (catPdv === 'Todas' || p.categoria === catPdv) && `${p.nome} ${p.categoria}`.toLowerCase().includes(buscaPdv.toLowerCase())
-    )
+    produtos.filter(p => {
+      const catLimpa = (p.categoria || '').trim();
+      const matchCat =
+        catPdv === 'Todas' ||
+        (catPdv === 'Pizzas Doces' && isPizzaDoce(p)) ||
+        (catPdv === 'Broto' && isBroto(p)) ||
+        (catPdv === 'Bebidas' && isBebida(p)) ||
+        (catPdv === 'Pizzas Salgadas' && isPizzaSalgadaGrande(p)) ||
+        catLimpa.toLowerCase() === catPdv.toLowerCase();
+      return matchCat && `${p.nome} ${catLimpa}`.toLowerCase().includes(buscaPdv.toLowerCase());
+    })
   );
 
   const [tamanhoPizza, setTamanhoPizza] = useState<'Grande' | 'Broto'>('Grande');
-  const saboresPizza = ordenarProdutosAlfabeticamente(
-    produtos.filter(p =>
-      tamanhoPizza === 'Broto'
-        ? p.categoria === 'Broto'
-        : p.categoria === 'Pizzas Salgadas' || p.categoria === 'Pizzas Doces'
-    )
-  );
+  const [tipoPizzaBuilder, setTipoPizzaBuilder] = useState<'Todas' | 'Salgadas' | 'Doces'>('Todas');
+  const filtrarSaboresBuilder = (tam: 'Grande' | 'Broto', tipo: 'Todas' | 'Salgadas' | 'Doces') =>
+    ordenarProdutosAlfabeticamente(
+      produtos.filter(p => {
+        if (tam === 'Broto') {
+          if (!isBroto(p)) return false;
+          if (tipo === 'Doces') return isPizzaDoce(p);
+          if (tipo === 'Salgadas') return !isPizzaDoce(p);
+          return true;
+        }
+        const isDoceGrande = /^pizzas doces$/i.test((p.categoria || '').trim()) || (/nutel/i.test(p.nome || '') && !isBroto(p));
+        if (tipo === 'Doces') return isDoceGrande;
+        if (tipo === 'Salgadas') return isPizzaSalgadaGrande(p);
+        return isPizzaSalgadaGrande(p) || isDoceGrande;
+      })
+    );
+  const saboresPizza = filtrarSaboresBuilder(tamanhoPizza, tipoPizzaBuilder);
   const [sabor1Id, setSabor1Id] = useState<number>(() => saboresPizza[0]?.id || produtos[0]?.id || 0);
   const [sabor2Id, setSabor2Id] = useState<number>(0);
 
   const alterarTamanhoPizza = (novo: 'Grande' | 'Broto') => {
     setTamanhoPizza(novo);
-    const lista = ordenarProdutosAlfabeticamente(
-      produtos.filter(p =>
-        novo === 'Broto' ? p.categoria === 'Broto' : p.categoria === 'Pizzas Salgadas' || p.categoria === 'Pizzas Doces'
-      )
-    );
+    const lista = filtrarSaboresBuilder(novo, tipoPizzaBuilder);
+    setSabor1Id(lista[0]?.id || 0);
+    setSabor2Id(0);
+  };
+
+  const alterarTipoPizzaBuilder = (novoTipo: 'Todas' | 'Salgadas' | 'Doces') => {
+    setTipoPizzaBuilder(novoTipo);
+    const lista = filtrarSaboresBuilder(tamanhoPizza, novoTipo);
     setSabor1Id(lista[0]?.id || 0);
     setSabor2Id(0);
   };
@@ -304,6 +344,7 @@ export function OmniVendasPdv({
         setCarrinho([]);
         setClienteNome('Consumidor Balcão');
         setClienteTel('');
+        setClienteSelecionadoId(null);
         setEndereco('');
         setBairro('');
         setLoja(lojaPadrao);
@@ -428,6 +469,7 @@ export function OmniVendasPdv({
   const bairrosOrdenados = Object.keys(bairrosLoja).sort((a, b) => a.localeCompare(b, 'pt-BR'));
 
   const selecionarCliente = (c: Cliente) => {
+    setClienteSelecionadoId(c.id);
     setClienteNome(c.nome);
     setClienteTel(c.telefone);
     setMostrarSugestoesCliente(false);
@@ -447,11 +489,15 @@ export function OmniVendasPdv({
   const aoDigitarTel = (valor: string) => {
     setClienteTel(valor);
     const limpo = valor.replace(/\D/g, '');
-    if (limpo.length >= 8) {
-      const achado = clientes.find(c => c.telefone.endsWith(limpo) || c.telefone.includes(limpo));
+    if (limpo.length >= 10) {
+      const achado = clientes.find(c => c.telefone.replace(/\D/g, '') === limpo || c.telefone.endsWith(limpo));
       if (achado) {
-        setClienteNome(achado.nome);
-        if (achado.endereco) {
+        setClienteSelecionadoId(achado.id);
+        const nomeVazioOuPadrao = !clienteNome.trim() || clienteNome === 'Consumidor Balcão';
+        if (nomeVazioOuPadrao) {
+          setClienteNome(achado.nome);
+        }
+        if (achado.endereco && !endereco.trim()) {
           aoAlterarEndereco(achado.endereco);
           setModalidade('entrega');
         }
@@ -470,6 +516,7 @@ export function OmniVendasPdv({
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
+        idOriginal: clienteSelecionadoId || undefined,
         nome: clienteNome.trim(),
         telefone: telLimpo,
         endereco: endereco.trim()
@@ -477,7 +524,8 @@ export function OmniVendasPdv({
     });
     const data = await res.json();
     if (data.ok) {
-      setClienteSalvoMsg('Cliente e endereço salvos!');
+      setClienteSelecionadoId(data.cliente?.id || telLimpo);
+      setClienteSalvoMsg(data.editado ? 'Contato atualizado com sucesso!' : 'Cliente e endereço salvos!');
       setTimeout(() => setClienteSalvoMsg(null), 3000);
       onAtualizar();
     }
@@ -514,17 +562,31 @@ export function OmniVendasPdv({
             <div className="mb-4 p-3 rounded-xl bg-rose-50/70 border border-[#8B0029]/25 space-y-2 text-xs">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div className="font-black text-[#8B0029]">🍕 Montar Pizza (Inteira ou 1/2 a 1/2), Borda, Obs. e Adicional Avulso</div>
-                <div className="flex rounded-lg overflow-hidden border border-[#8B0029]/30 bg-white font-bold text-[11px]">
-                  {(['Grande', 'Broto'] as const).map(tam => (
-                    <button
-                      key={tam}
-                      type="button"
-                      onClick={() => alterarTamanhoPizza(tam)}
-                      className={`px-2.5 py-1 transition ${tamanhoPizza === tam ? 'bg-[#8B0029] text-white' : 'text-zinc-700 hover:bg-zinc-100'}`}
-                    >
-                      {tam}
-                    </button>
-                  ))}
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <div className="flex rounded-lg overflow-hidden border border-[#8B0029]/30 bg-white font-bold text-[11px]">
+                    {(['Todas', 'Salgadas', 'Doces'] as const).map(tipo => (
+                      <button
+                        key={tipo}
+                        type="button"
+                        onClick={() => alterarTipoPizzaBuilder(tipo)}
+                        className={`px-2 py-1 transition ${tipoPizzaBuilder === tipo ? 'bg-zinc-900 text-white' : 'text-zinc-700 hover:bg-zinc-100'}`}
+                      >
+                        {tipo === 'Doces' ? '🍫 Pizzas Doces' : tipo}
+                      </button>
+                    ))}
+                  </div>
+                  <div className="flex rounded-lg overflow-hidden border border-[#8B0029]/30 bg-white font-bold text-[11px]">
+                    {(['Grande', 'Broto'] as const).map(tam => (
+                      <button
+                        key={tam}
+                        type="button"
+                        onClick={() => alterarTamanhoPizza(tam)}
+                        className={`px-2.5 py-1 transition ${tamanhoPizza === tam ? 'bg-[#8B0029] text-white' : 'text-zinc-700 hover:bg-zinc-100'}`}
+                      >
+                        {tam}
+                      </button>
+                    ))}
+                  </div>
                 </div>
               </div>
               <div className="grid grid-cols-1 sm:grid-cols-6 gap-2 items-center">
@@ -657,20 +719,49 @@ export function OmniVendasPdv({
             <div className="space-y-2 text-xs mb-3">
               <div className="relative">
                 <div className="flex gap-1.5">
-                  <input
-                    ref={clienteInputRef}
-                    value={clienteNome}
-                    onChange={e => {
-                      setClienteNome(e.target.value);
-                      setMostrarSugestoesCliente(true);
-                    }}
-                    onFocus={() => setMostrarSugestoesCliente(true)}
-                    placeholder="Nome do cliente (digite p/ buscar)"
-                    className="flex-1 border border-zinc-300 rounded-lg px-3 py-2"
-                  />
+                  <div className="relative flex-1">
+                    <input
+                      ref={clienteInputRef}
+                      value={clienteNome}
+                      onChange={e => {
+                        setClienteNome(e.target.value);
+                        setClienteSelecionadoId(null);
+                        setMostrarSugestoesCliente(true);
+                      }}
+                      onFocus={() => {
+                        if (clienteNome === 'Consumidor Balcão') {
+                          setClienteNome('');
+                        }
+                      }}
+                      onBlur={() => setTimeout(() => setMostrarSugestoesCliente(false), 150)}
+                      onKeyDown={e => {
+                        if (e.key === 'Escape' || e.key === 'Enter' || e.key === 'Tab') {
+                          setMostrarSugestoesCliente(false);
+                        }
+                      }}
+                      placeholder="Nome do cliente (digite p/ buscar)"
+                      className="w-full border border-zinc-300 rounded-lg pl-3 pr-7 py-2"
+                    />
+                    {clienteNome && clienteNome !== 'Consumidor Balcão' && (
+                      <button
+                        type="button"
+                        onMouseDown={e => {
+                          e.preventDefault();
+                          setClienteSelecionadoId(null);
+                          setClienteNome('');
+                          setMostrarSugestoesCliente(false);
+                        }}
+                        title="Limpar nome"
+                        className="absolute right-2 top-1/2 -translate-y-1/2 text-zinc-400 hover:text-rose-600 font-bold"
+                      >
+                        ✕
+                      </button>
+                    )}
+                  </div>
                   <button
                     type="button"
                     onClick={() => {
+                      setClienteSelecionadoId(null);
                       setClienteNome('');
                       setClienteTel('');
                       setEndereco('');
@@ -683,12 +774,26 @@ export function OmniVendasPdv({
                   </button>
                 </div>
                 {clientesSugeridos.length > 0 && (
-                  <div className="absolute left-0 right-0 mt-1 bg-white border border-zinc-300 rounded-xl shadow-lg z-30 max-h-44 overflow-y-auto divide-y divide-zinc-100">
+                  <div className="absolute left-0 right-0 mt-1 bg-white border border-zinc-300 rounded-xl shadow-lg z-30 max-h-56 overflow-y-auto divide-y divide-zinc-100">
+                    <button
+                      type="button"
+                      onMouseDown={e => {
+                        e.preventDefault();
+                        setMostrarSugestoesCliente(false);
+                      }}
+                      className="w-full text-left px-3 py-2 bg-amber-50 hover:bg-amber-100 text-[11px] font-black text-amber-900 flex items-center justify-between sticky top-0 border-b border-amber-200"
+                    >
+                      <span>✓ Manter &quot;{clienteNome}&quot; (novo / sair da lista)</span>
+                      <span className="text-rose-700">✕ Fechar</span>
+                    </button>
                     {clientesSugeridos.map(c => (
                       <button
                         key={c.id}
                         type="button"
-                        onClick={() => selecionarCliente(c)}
+                        onMouseDown={e => {
+                          e.preventDefault();
+                          selecionarCliente(c);
+                        }}
                         className="w-full text-left px-3 py-2 hover:bg-rose-50 text-xs flex flex-col"
                       >
                         <span className="font-bold text-zinc-900">{c.nome} • {c.telefone}</span>
@@ -793,7 +898,7 @@ export function OmniVendasPdv({
                   onClick={salvarClienteNovo}
                   className="px-3 py-1.5 rounded-lg bg-zinc-900 hover:bg-[#8B0029] text-white font-bold text-[11px] transition"
                 >
-                  + Salvar Cliente / Endereço
+                  {clienteSelecionadoId ? '✏️ Salvar Edição do Contato' : '+ Salvar Cliente / Endereço'}
                 </button>
                 {clienteSalvoMsg && <span className="text-[11px] font-bold text-emerald-700">{clienteSalvoMsg}</span>}
               </div>
@@ -978,7 +1083,7 @@ export function OmniVendasPdv({
 
       {ultimoPedidoOk && (
         <div className="bg-emerald-50 border border-emerald-300 text-emerald-900 rounded-2xl px-4 py-3 flex items-center justify-between text-xs font-bold">
-          <span>✅ Pedido <strong>#{ultimoPedidoOk}</strong> lançado e enviado automaticamente para impressão (2 vias em negrito)!</span>
+          <span>✅ Pedido <strong>#{ultimoPedidoOk}</strong> lançado e enviado automaticamente para impressão (1 comanda unificada)!</span>
           <button onClick={() => setUltimoPedidoOk(null)} className="underline ml-3">Fechar</button>
         </div>
       )}
@@ -1064,8 +1169,15 @@ export function OmniVendasPdv({
                           <MessageCircle className="w-3 h-3" /> WhatsApp
                         </button>
                       )}
+                      <button
+                        type="button"
+                        onClick={() => setComandaVisualizada(v)}
+                        className="text-zinc-700 hover:text-[#8B0029] inline-flex items-center gap-1"
+                      >
+                        <Eye className="w-3 h-3" /> Ver Comanda
+                      </button>
                       <button onClick={() => reimprimirBematech(v.id)} className="text-zinc-700 hover:text-[#8B0029] inline-flex items-center gap-1">
-                        <Printer className="w-3 h-3" /> 2 Vias
+                        <Printer className="w-3 h-3" /> Imprimir Comanda
                       </button>
                     </div>
                   </div>
@@ -1186,6 +1298,96 @@ export function OmniVendasPdv({
         </div>
       )}
 
+      {comandaVisualizada && (
+        <div className="fixed inset-0 z-50 bg-black/60 flex items-center justify-center p-4 no-print">
+          <div className="bg-white rounded-2xl max-w-md w-full p-5 shadow-2xl space-y-4">
+            <div className="flex items-center justify-between border-b border-zinc-200 pb-3">
+              <h3 className="text-base font-black text-zinc-900 flex items-center gap-2">
+                <Eye className="w-4 h-4 text-[#8B0029]" /> Visualizar Comanda Feita • #{comandaVisualizada.id}
+              </h3>
+              <button onClick={() => setComandaVisualizada(null)} className="p-1 rounded-lg hover:bg-zinc-100">
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="bg-amber-50/70 border border-amber-200 rounded-xl p-4 font-mono text-xs text-zinc-900 space-y-1.5 max-h-[60vh] overflow-y-auto">
+              <div className="text-center font-black border-b border-dashed border-zinc-400 pb-2">
+                <div>{nomeEmpresa.toUpperCase()}</div>
+                <div className="text-[11px]">COMANDA DE PEDIDO • #{comandaVisualizada.id}</div>
+                <div className="text-[10px] font-normal">{new Date(comandaVisualizada.criadoEm).toLocaleString('pt-BR')}</div>
+              </div>
+              <div><strong>CLIENTE:</strong> {comandaVisualizada.clienteNome}</div>
+              <div><strong>FONE:</strong> {comandaVisualizada.clienteTelefone || 'Não informado'}</div>
+              <div><strong>TIPO:</strong> {comandaVisualizada.modalidade.toUpperCase()} • <strong>PAGTO:</strong> {comandaVisualizada.pagamento}</div>
+              <div><strong>LOJA:</strong> {comandaVisualizada.loja || 'Loja 1'}{comandaVisualizada.bairro ? ` • BAIRRO: ${comandaVisualizada.bairro}` : ''}</div>
+              {comandaVisualizada.motoboy && <div><strong>MOTOBOY:</strong> {comandaVisualizada.motoboy}</div>}
+              {comandaVisualizada.endereco && <div><strong>END:</strong> {comandaVisualizada.endereco}</div>}
+              <div className="border-t border-dashed border-zinc-400 pt-2 space-y-2">
+                <div className="font-black">ITENS:</div>
+                {comandaVisualizada.itens.map((it, idx) => (
+                  <div
+                    key={idx}
+                    className={`space-y-0.5 ${idx > 0 ? 'pt-2.5 mt-2.5 border-t border-dotted border-zinc-400' : ''}`}
+                  >
+                    <div className="flex justify-between font-bold">
+                      <span>{it.qtd}x {it.nome}</span>
+                      <span className="shrink-0 ml-2">R$ {(it.qtd * it.precoUnit).toFixed(2)}</span>
+                    </div>
+                    {it.observacao?.trim() && (
+                      <div className="text-[11px] font-bold text-[#8B0029] pl-2">OBS: {it.observacao.trim()}</div>
+                    )}
+                  </div>
+                ))}
+              </div>
+              {comandaVisualizada.observacao?.trim() && (
+                <div className="border-t border-dashed border-zinc-400 pt-1.5 font-bold text-[#8B0029]">
+                  OBS PEDIDO: {comandaVisualizada.observacao.trim()}
+                </div>
+              )}
+              <div className="border-t border-dashed border-zinc-400 pt-2 space-y-0.5">
+                {(comandaVisualizada.taxaEntrega ?? 0) > 0 && (
+                  <div className="flex justify-between"><span>TAXA ENT:</span><span>R$ {comandaVisualizada.taxaEntrega!.toFixed(2)}</span></div>
+                )}
+                {(comandaVisualizada.desconto ?? 0) > 0 && (
+                  <div className="flex justify-between"><span>DESCONTO:</span><span>-R$ {comandaVisualizada.desconto!.toFixed(2)}</span></div>
+                )}
+                <div className="flex justify-between text-sm font-black pt-1">
+                  <span>TOTAL:</span><span>R$ {comandaVisualizada.total.toFixed(2)}</span>
+                </div>
+                {(comandaVisualizada.valorPago ?? 0) > 0 && (
+                  <>
+                    <div className="flex justify-between"><span>VALOR PAGO:</span><span>R$ {comandaVisualizada.valorPago!.toFixed(2)}</span></div>
+                    <div className="flex justify-between text-sm font-black text-emerald-700">
+                      <span>TROCO:</span><span>R$ {(comandaVisualizada.troco ?? 0).toFixed(2)}</span>
+                    </div>
+                  </>
+                )}
+              </div>
+            </div>
+
+            <div className="grid grid-cols-2 gap-2">
+              <button
+                type="button"
+                onClick={() => setComandaVisualizada(null)}
+                className="py-2.5 px-3 rounded-xl bg-zinc-100 hover:bg-zinc-200 text-zinc-800 text-xs font-bold transition"
+              >
+                Fechar
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  reimprimirBematech(comandaVisualizada.id);
+                  setComandaVisualizada(null);
+                }}
+                className="py-2.5 px-3 rounded-xl bg-[#8B0029] hover:bg-[#A50034] text-white text-xs font-black inline-flex items-center justify-center gap-1.5 transition"
+              >
+                <Printer className="w-3.5 h-3.5" /> Imprimir Comanda
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
       {previaComandaAberta && (
         <div className="fixed inset-0 z-50 bg-black/60 flex items-center justify-center p-4 no-print">
           <div className="bg-white rounded-2xl max-w-md w-full p-5 shadow-2xl space-y-4">
@@ -1208,10 +1410,13 @@ export function OmniVendasPdv({
               <div><strong>TIPO:</strong> {modalidade.toUpperCase()} • <strong>PAGTO:</strong> {pagamento}</div>
               <div><strong>LOJA:</strong> {loja}{bairro ? ` • BAIRRO: ${bairro}` : ''}</div>
               {endereco && <div><strong>END:</strong> {endereco}</div>}
-              <div className="border-t border-dashed border-zinc-400 pt-2 space-y-1.5">
+              <div className="border-t border-dashed border-zinc-400 pt-2 space-y-2">
                 <div className="font-black">ITENS:</div>
                 {carrinho.map((it, idx) => (
-                  <div key={idx} className="space-y-0.5">
+                  <div
+                    key={idx}
+                    className={`space-y-0.5 ${idx > 0 ? 'pt-2.5 mt-2.5 border-t border-dotted border-zinc-400' : ''}`}
+                  >
                     <div className="flex justify-between font-bold">
                       <span>{it.qtd}x {it.produto.nome}</span>
                       <span className="shrink-0 ml-2">R$ {(it.qtd * it.produto.preco).toFixed(2)}</span>

@@ -49,7 +49,11 @@ export function formatarVia(venda: Venda, tituloVia: string, nomeEmpresa = 'BELL
   if (venda.bairro) linhas.push(...quebrarLinha(`BAIRRO:  ${venda.bairro}`));
   if (venda.endereco) linhas.push(...quebrarLinha(`END: ${venda.endereco}`));
   linhas.push('--------------------------------', 'ITENS:');
-  for (const it of venda.itens) {
+  for (let idx = 0; idx < venda.itens.length; idx++) {
+    const it = venda.itens[idx];
+    if (idx > 0) {
+      linhas.push('', '................................', '');
+    }
     const partes = it.nome.split(/\s+\+\s+/);
     linhas.push(...quebrarLinha(`${it.qtd}x ${partes[0]}`));
     for (let i = 1; i < partes.length; i++) {
@@ -120,7 +124,11 @@ export function formatarViaCozinha(venda: Venda, nomeEmpresa = 'BELLA PIZZA'): s
     '--------------------------------',
     'PREPARAR:'
   ];
-  for (const it of venda.itens) {
+  for (let idx = 0; idx < venda.itens.length; idx++) {
+    const it = venda.itens[idx];
+    if (idx > 0) {
+      linhas.push('', '................................', '');
+    }
     const partes = it.nome.split(/\s+\+\s+/);
     linhas.push(...quebrarLinha(`${it.qtd}x ${partes[0]}`));
     for (let i = 1; i < partes.length; i++) {
@@ -141,7 +149,7 @@ export function imprimirComandaOmni(
   venda: Venda,
   forcar = false,
   nomeEmpresa = 'BELLA PIZZA',
-  duasVias = true
+  duasVias = false
 ): boolean {
   if (!forcar && process.env.AUTO_PRINT !== 'true') return false;
   if (process.platform !== 'win32') return false;
