@@ -6,6 +6,7 @@ import type { Cliente, Produto, Venda } from '@/lib/schemas';
 import type { CaixaAbertura } from '@/lib/store';
 import { ordenarProdutosAlfabeticamente } from '@/lib/ordenacao';
 import { detectarBairroNoEndereco, type LojaId } from '@/lib/bairrosLimeira';
+import { imprimirComandaNoNavegador } from '@/lib/impressaoNavegador';
 import { OmniFechamentoCaixa } from './OmniFechamentoCaixa';
 
 interface Props {
@@ -52,6 +53,7 @@ export function OmniVendasPdv({
   const [motoboy, setMotoboy] = useState('');
   const clienteInputRef = useRef<HTMLInputElement | null>(null);
   const qtdVendasAnteriorRef = useRef<number>(vendas.length);
+  const idsConhecidosRef = useRef<Set<string>>(new Set(vendas.map(v => v.id)));
   const [filtroLojaCozinha, setFiltroLojaCozinha] = useState<'Todas' | LojaId>(lojaPadrao);
 
   useEffect(() => {
@@ -92,6 +94,17 @@ export function OmniVendasPdv({
   }, [pedidoParaExcluir, passoExclusao, segundosExclusao]);
 
   useEffect(() => {
+    const agora = Date.now();
+    const novos = vendas.filter(v => !idsConhecidosRef.current.has(v.id));
+    if (novos.length > 0) {
+      for (const nv of novos) {
+        idsConhecidosRef.current.add(nv.id);
+        const idadeMs = agora - new Date(nv.criadoEm).getTime();
+        if (Number.isFinite(idadeMs) && idadeMs >= -5000 && idadeMs <= 120000) {
+          imprimirComandaNoNavegador(nv, nomeEmpresa);
+        }
+      }
+    }
     if (vendas.length > qtdVendasAnteriorRef.current) {
       try {
         const AudioCtx = window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
@@ -345,6 +358,8 @@ export function OmniVendasPdv({
       });
       const data = await res.json();
       if (data.ok) {
+        idsConhecidosRef.current.add(data.venda.id);
+        imprimirComandaNoNavegador(data.venda, nomeEmpresa);
         setPreviaComandaAberta(false);
         setUltimoPedidoOk(data.venda.id);
         setCarrinho([]);
@@ -407,6 +422,10 @@ export function OmniVendasPdv({
   };
 
   const reimprimirBematech = async (id: string) => {
+    const alvo = vendas.find(x => x.id === id) || (comandaVisualizada?.id === id ? comandaVisualizada : null);
+    if (alvo) {
+      imprimirComandaNoNavegador(alvo, nomeEmpresa);
+    }
     await fetch('/api/vendas', {
       method: 'PATCH',
       headers: { 'Content-Type': 'application/json' },

@@ -5,6 +5,7 @@ import { Calculator, MessageCircle, Printer, RotateCcw, Settings2, X } from 'luc
 import type { Venda } from '@/lib/schemas';
 
 import type { CaixaAbertura } from '@/lib/store';
+import { imprimirTextoNoNavegador } from '@/lib/impressaoNavegador';
 
 export function OmniFechamentoCaixa({
   vendas,
@@ -107,6 +108,12 @@ export function OmniFechamentoCaixa({
       });
       const data = await res.json();
       if (data.ok) {
+        if (data.mensagemWhatsapp) {
+          imprimirTextoNoNavegador(
+            String(data.mensagemWhatsapp).replace(/\*/g, '').split('\n'),
+            'Fechamento de Caixa'
+          );
+        }
         const avisoBackup = data.backupCaminho ? ` | Backup salvo em ${data.backupPasta}` : '';
         if (enviarWhatsapp) {
           if (data.camilaEnviado) {
