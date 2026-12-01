@@ -16,26 +16,31 @@ export function imprimirTextoNoNavegador(linhas: string[], titulo = 'Comanda Omn
 <meta charset="UTF-8" />
 <title>${escHtml(titulo)}</title>
 <style>
-  @page { size: 80mm auto; margin: 2mm; }
+  @page { size: 80mm auto; margin: 1mm; }
   html, body {
     margin: 0;
     padding: 0;
     background: #fff;
-    color: #000;
-    font-family: Consolas, "Courier New", monospace;
-    font-size: 12px;
-    font-weight: 700;
-    line-height: 1.25;
+    color: #000 !important;
+    font-family: "Courier New", Consolas, monospace;
+    font-size: 16px;
+    font-weight: 900;
+    line-height: 1.3;
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
   }
   pre {
     margin: 0;
-    padding: 2mm;
+    padding: 1mm;
     white-space: pre-wrap;
     word-break: break-word;
-    width: 74mm;
-    font-family: Consolas, "Courier New", monospace;
-    font-size: 12px;
-    font-weight: 700;
+    width: 76mm;
+    color: #000 !important;
+    font-family: "Courier New", Consolas, monospace;
+    font-size: 16px;
+    font-weight: 900;
+    line-height: 1.3;
+    text-shadow: 0.4px 0 0 #000;
   }
 </style>
 </head>
@@ -74,10 +79,10 @@ export function imprimirTextoNoNavegador(linhas: string[], titulo = 'Comanda Omn
 
 export function imprimirComandaNoNavegador(venda: Venda, nomeEmpresa = 'BELLA PIZZA'): void {
   const linhas: string[] = [
-    '================================',
-    `      ${(nomeEmpresa || 'BELLA PIZZA').toUpperCase()}`,
-    '       COMANDA DE PEDIDO        ',
-    '================================',
+    '============================',
+    `    ${(nomeEmpresa || 'BELLA PIZZA').toUpperCase()}`,
+    '     COMANDA DE PEDIDO',
+    '============================',
     `PEDIDO: #${venda.id}`,
     `DATA:   ${new Date(venda.criadoEm).toLocaleString('pt-BR')}`,
     `CLIENTE: ${venda.clienteNome}`,
@@ -89,28 +94,28 @@ export function imprimirComandaNoNavegador(venda: Venda, nomeEmpresa = 'BELLA PI
   if (venda.motoboy) linhas.push(`MOTOBOY: ${venda.motoboy}`);
   if (venda.bairro) linhas.push(`BAIRRO:  ${venda.bairro}`);
   if (venda.endereco) linhas.push(`END: ${venda.endereco}`);
-  linhas.push('--------------------------------', 'ITENS:');
+  linhas.push('----------------------------', 'ITENS:');
 
   venda.itens.forEach((it, idx) => {
-    if (idx > 0) linhas.push('................................');
+    if (idx > 0) linhas.push('............................');
     const partes = it.nome.split(/\s+\+\s+/);
     linhas.push(`${it.qtd}x ${partes[0]}`);
     for (let i = 1; i < partes.length; i++) {
-      linhas.push(`  + ${partes[i]}`);
+      linhas.push(` + ${partes[i]}`);
     }
     if (it.observacao?.trim()) {
-      linhas.push(`  OBS: ${it.observacao.trim()}`);
+      linhas.push(` OBS: ${it.observacao.trim()}`);
     }
-    linhas.push(`   R$ ${(it.qtd * it.precoUnit).toFixed(2)}`);
+    linhas.push(`  R$ ${(it.qtd * it.precoUnit).toFixed(2)}`);
   });
 
   if (venda.observacao?.trim()) {
-    linhas.push('--------------------------------', `OBS PEDIDO: ${venda.observacao.trim()}`);
+    linhas.push('----------------------------', `OBS PEDIDO: ${venda.observacao.trim()}`);
   }
   const taxa = venda.taxaEntrega ?? 0;
   const desconto = venda.desconto ?? 0;
   const subtotal = venda.subtotal ?? Math.max(0, venda.total - taxa + desconto);
-  linhas.push('--------------------------------');
+  linhas.push('----------------------------');
   if (taxa > 0 || desconto > 0) {
     linhas.push(`SUBTOTAL: R$ ${subtotal.toFixed(2)}`);
     if (taxa > 0) linhas.push(`TAXA ENT: R$ ${taxa.toFixed(2)}`);
@@ -121,7 +126,7 @@ export function imprimirComandaNoNavegador(venda: Venda, nomeEmpresa = 'BELLA PI
     linhas.push(`PAGO:     R$ ${venda.valorPago!.toFixed(2)}`);
     linhas.push(`TROCO:    R$ ${(venda.troco ?? 0).toFixed(2)}`);
   }
-  linhas.push('================================', '', '');
+  linhas.push('============================', '', '');
 
   imprimirTextoNoNavegador(linhas, `Comanda ${venda.id}`);
 }
