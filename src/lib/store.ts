@@ -1,6 +1,16 @@
 import fs from 'fs';
 import path from 'path';
-import type { Cliente, ComandaFantasma, MovimentacaoFinanceira, Produto, Usuario, Venda } from './schemas';
+import type {
+  Cliente,
+  ComandaFantasma,
+  FichaTecnica,
+  Insumo,
+  MovimentacaoFinanceira,
+  PorcionamentoRegistro,
+  Produto,
+  Usuario,
+  Venda
+} from './schemas';
 import { hashSenha } from './auth';
 import { gerarBackupExterno } from './backup';
 import { BAIRROS_LIMEIRA_PADRAO, type LojaId } from './bairrosLimeira';
@@ -45,6 +55,9 @@ export interface OmniDb {
   resumoDiaAnterior?: ResumoDiaAnterior | null;
   historicoDiario?: ResumoDiaAnterior[];
   historicoDiarioSeed16?: boolean;
+  insumos?: Insumo[];
+  fichasTecnicas?: FichaTecnica[];
+  porcionamentos?: PorcionamentoRegistro[];
 }
 
 export function dataLocalYYYYMMDD(d: Date): string {
@@ -194,6 +207,18 @@ export function lerOmniDb(): OmniDb {
     dados.empresa.cargo = 'Caixa & Atendimento';
     alterou = true;
   }
+  if (!dados.produtos.some(p => p.categoria === 'Bebidas' && /\bvinho\b/i.test(p.nome))) {
+    dados.produtos.push({
+      id: 1101,
+      nome: 'Vinho',
+      categoria: 'Bebidas',
+      preco: 17,
+      estoque: 50,
+      descricao: 'Vinho Tinto Suave.',
+      imagem: ''
+    });
+    alterou = true;
+  }
   if (!dados.bairrosLoja || Object.keys(dados.bairrosLoja).length === 0) {
     dados.bairrosLoja = { ...BAIRROS_LIMEIRA_PADRAO };
     alterou = true;
@@ -212,6 +237,25 @@ export function lerOmniDb(): OmniDb {
   }
   if (!dados.motoboys || dados.motoboys.length === 0) {
     dados.motoboys = ['Motoboy 1', 'Motoboy 2', 'Motoboy 3'];
+    alterou = true;
+  }
+  if (!dados.insumos) {
+    dados.insumos = [
+      { id: 'ins-mucarela', nome: 'Muçarela', unidade: 'g', estoqueAtual: 8000, estoqueMinimo: 2000, custoPorUnidade: 0.038, porcaoPadrao: 300, porcoesProntas: 12 },
+      { id: 'ins-calabresa', nome: 'Calabresa Fatiada', unidade: 'g', estoqueAtual: 5000, estoqueMinimo: 1500, custoPorUnidade: 0.026, porcaoPadrao: 200, porcoesProntas: 10 },
+      { id: 'ins-massa', nome: 'Massa Fresca Grande', unidade: 'g', estoqueAtual: 14000, estoqueMinimo: 3500, custoPorUnidade: 0.009, porcaoPadrao: 350, porcoesProntas: 20 },
+      { id: 'ins-molho', nome: 'Molho de Tomate', unidade: 'g', estoqueAtual: 4000, estoqueMinimo: 1000, custoPorUnidade: 0.012, porcaoPadrao: 80, porcoesProntas: 15 },
+      { id: 'ins-catupiry', nome: 'Catupiry Original', unidade: 'g', estoqueAtual: 3000, estoqueMinimo: 800, custoPorUnidade: 0.045, porcaoPadrao: 150, porcoesProntas: 8 },
+      { id: 'ins-caixa', nome: 'Caixa Pizza Grande', unidade: 'un', estoqueAtual: 100, estoqueMinimo: 25, custoPorUnidade: 2.35, porcaoPadrao: 1, porcoesProntas: 100 }
+    ];
+    alterou = true;
+  }
+  if (!dados.fichasTecnicas) {
+    dados.fichasTecnicas = [];
+    alterou = true;
+  }
+  if (!dados.porcionamentos) {
+    dados.porcionamentos = [];
     alterou = true;
   }
   if (!dados.historicoDiario) {

@@ -119,6 +119,42 @@ export type Venda = {
   ocultoCozinha?: boolean;
 };
 
+export const InsumoSchema = z.object({
+  id: z.string().min(1),
+  nome: z.string().min(1),
+  unidade: z.enum(['g', 'ml', 'un']).default('g'),
+  estoqueAtual: z.number().nonnegative().default(0),
+  estoqueMinimo: z.number().nonnegative().default(0),
+  custoPorUnidade: z.number().nonnegative().default(0),
+  porcaoPadrao: z.number().nonnegative().default(0),
+  porcoesProntas: z.number().nonnegative().default(0)
+});
+
+export const FichaItemSchema = z.object({
+  insumoId: z.string().min(1),
+  quantidade: z.number().positive()
+});
+
+export const FichaTecnicaSchema = z.object({
+  produtoId: z.number().int().positive(),
+  itens: z.array(FichaItemSchema)
+});
+
+export const PorcionamentoRegistroSchema = z.object({
+  id: z.string().min(1),
+  insumoId: z.string().min(1),
+  insumoNome: z.string().min(1),
+  pesoBruto: z.number().positive(),
+  porcoesGeradas: z.number().int().positive(),
+  porcaoPadrao: z.number().positive(),
+  quebra: z.number(),
+  criadoEm: z.string()
+});
+
+export type Insumo = z.infer<typeof InsumoSchema>;
+export type FichaTecnica = z.infer<typeof FichaTecnicaSchema>;
+export type PorcionamentoRegistro = z.infer<typeof PorcionamentoRegistroSchema>;
+
 export type ComandaFantasma = Venda & {
   excluidoEm: string;
   excluidoPor: string;

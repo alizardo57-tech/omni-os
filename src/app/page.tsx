@@ -6,6 +6,7 @@ import { OmniBottomNav, OmniSidebar, type AbaOmni } from '@/components/OmniSideb
 import { OmniDashboard } from '@/components/OmniDashboard';
 import { OmniVendasPdv } from '@/components/OmniVendasPdv';
 import { OmniClientes, OmniEstoque } from '@/components/OmniEstoqueClientes';
+import { OmniPorcionamento } from '@/components/OmniPorcionamento';
 import { OmniFinanceiro } from '@/components/OmniFinanceiro';
 import { OmniRelatorios } from '@/components/OmniRelatorios';
 import { OmniLojaOnline } from '@/components/OmniLojaOnline';
@@ -244,6 +245,8 @@ export default function OmniOsHomePage() {
             />
           ) : aba === 'clientes' ? (
             <OmniClientes clientes={dados.clientes} onAtualizar={carregar} />
+          ) : aba === 'porcionamento' ? (
+            <OmniPorcionamento produtos={dados.produtos} />
           ) : aba === 'financeiro' ? (
             <OmniFinanceiro
               vendas={dados.vendas}

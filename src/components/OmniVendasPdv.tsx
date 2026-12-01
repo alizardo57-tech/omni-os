@@ -53,6 +53,7 @@ export function OmniVendasPdv({
   const clienteInputRef = useRef<HTMLInputElement | null>(null);
   const qtdVendasAnteriorRef = useRef<number>(vendas.length);
   const [filtroLojaCozinha, setFiltroLojaCozinha] = useState<'Todas' | LojaId>('Todas');
+  const [buscaFila, setBuscaFila] = useState('');
   const [modalBairrosAberto, setModalBairrosAberto] = useState(false);
   const [buscaBairro, setBuscaBairro] = useState('');
   const [novoBairroNome, setNovoBairroNome] = useState('');
@@ -395,7 +396,8 @@ export function OmniVendasPdv({
             : v.status === 'entregue'
               ? 'foi entregue!'
               : 'foi recebido e está em preparo!';
-    const msg = `Olá ${v.clienteNome}! Seu pedido #${v.id} da ${nomeEmpresa} ${statusTexto} Total: R$ ${v.total.toFixed(2)}.`;
+    const linkRastreio = typeof window !== 'undefined' ? `${window.location.origin}/pedido/${v.id}` : '';
+    const msg = `Olá ${v.clienteNome}! Seu pedido #${v.id} da ${nomeEmpresa} ${statusTexto} Total: R$ ${v.total.toFixed(2)}.${linkRastreio ? `\n\nAcompanhe em tempo real: ${linkRastreio}` : ''}`;
     window.open(`https://wa.me/${tel}?text=${encodeURIComponent(msg)}`, '_blank');
   };
 
@@ -818,6 +820,7 @@ export function OmniVendasPdv({
                   <option value="Cartão Crédito">Cartão Crédito</option>
                   <option value="Cartão Débito">Cartão Débito</option>
                   <option value="Pago Online (Anota AI)">Pago Online (Anota AI)</option>
+                  <option value="Pago iFood">Pago iFood</option>
                 </select>
               </div>
               <div className="grid grid-cols-2 gap-2">
@@ -1090,9 +1093,20 @@ export function OmniVendasPdv({
 
       <div className="bg-white rounded-2xl border border-zinc-200 p-5 shadow-xs no-print">
         <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
-          <h3 className="text-base font-extrabold text-zinc-900 flex items-center gap-2">
-            <Clock className="w-4 h-4 text-[#8B0029]" /> Fila de Pedidos & Cozinha
-          </h3>
+          <div className="flex flex-wrap items-center gap-2.5">
+            <h3 className="text-base font-extrabold text-zinc-900 flex items-center gap-2">
+              <Clock className="w-4 h-4 text-[#8B0029]" /> Fila de Pedidos & Cozinha
+            </h3>
+            <div className="relative">
+              <Search className="w-3.5 h-3.5 text-zinc-400 absolute left-2.5 top-1/2 -translate-y-1/2" />
+              <input
+                value={buscaFila}
+                onChange={e => setBuscaFila(e.target.value)}
+                placeholder="Pesquisar pedido por nome..."
+                className="bg-zinc-50 border border-zinc-300 rounded-xl pl-8 pr-3 py-1.5 text-xs outline-none focus:border-[#8B0029] w-52 sm:w-60"
+              />
+            </div>
+          </div>
           <div className="flex flex-wrap items-center gap-2 text-xs">
             <div className="flex rounded-xl overflow-hidden border border-zinc-200 bg-zinc-50 font-bold">
               {(['Todas', 'Loja 1', 'Loja 2'] as const).map(l => (
@@ -1127,7 +1141,16 @@ export function OmniVendasPdv({
         </div>
         <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
           {vendas
-            .filter(v => (mostrarFantasmas ? v.ocultoCozinha : !v.ocultoCozinha) && (filtroLojaCozinha === 'Todas' || (v.loja || 'Loja 1') === filtroLojaCozinha))
+            .filter(v => {
+              if (mostrarFantasmas ? !v.ocultoCozinha : v.ocultoCozinha) return false;
+              if (filtroLojaCozinha !== 'Todas' && (v.loja || 'Loja 1') !== filtroLojaCozinha) return false;
+              const termo = buscaFila.trim().toLowerCase();
+              if (termo) {
+                const alvo = `${v.clienteNome} ${v.id} ${v.clienteTelefone || ''}`.toLowerCase();
+                if (!alvo.includes(termo)) return false;
+              }
+              return true;
+            })
             .map(v => {
               const minDecorridos = Math.max(0, Math.floor((Date.now() - new Date(v.criadoEm).getTime()) / 60000));
               const atrasado = (v.status === 'preparando' || v.status === 'forno') && minDecorridos > tempoPreparoMin;
@@ -1169,6 +1192,15 @@ export function OmniVendasPdv({
                           <MessageCircle className="w-3 h-3" /> WhatsApp
                         </button>
                       )}
+                      <a
+                        href={`/pedido/${encodeURIComponent(v.id)}`}
+                        target="_blank"
+                        rel="noreferrer"
+                        title="Abrir tela de acompanhamento ao vivo do cliente"
+                        className="text-sky-700 hover:text-sky-900 inline-flex items-center gap-1"
+                      >
+                        🛵 Rastreio
+                      </a>
                       <button
                         type="button"
                         onClick={() => setComandaVisualizada(v)}

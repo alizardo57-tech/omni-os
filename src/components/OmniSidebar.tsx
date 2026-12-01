@@ -4,6 +4,7 @@ import {
   Home,
   ShoppingCart,
   Package,
+  Scale,
   DollarSign,
   Users,
   BarChart3,
@@ -19,6 +20,7 @@ export type AbaOmni =
   | 'inicio'
   | 'vendas'
   | 'estoque'
+  | 'porcionamento'
   | 'financeiro'
   | 'clientes'
   | 'relatorios'
@@ -30,6 +32,7 @@ const ITENS_MENU: { id: AbaOmni; label: string; icon: React.ComponentType<{ clas
   { id: 'inicio', label: 'Início', icon: Home },
   { id: 'vendas', label: 'Vendas', icon: ShoppingCart, seta: true },
   { id: 'estoque', label: 'Estoque', icon: Package, seta: true },
+  { id: 'porcionamento', label: 'Porcionamento', icon: Scale, seta: true },
   { id: 'financeiro', label: 'Financeiro', icon: DollarSign, seta: true },
   { id: 'clientes', label: 'Clientes', icon: Users, seta: true },
   { id: 'relatorios', label: 'Relatórios', icon: BarChart3, seta: true },

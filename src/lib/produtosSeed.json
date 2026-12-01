@@ -1717,5 +1717,14 @@
     "estoque": 50,
     "descricao": "Refrigerante Kuat Guaraná 2 Litros.",
     "imagem": "/img/produtos/bebida-82-kuat.jpg"
+  },
+  {
+    "id": 1101,
+    "nome": "Vinho",
+    "categoria": "Bebidas",
+    "preco": 17,
+    "estoque": 50,
+    "descricao": "Vinho Tinto Suave.",
+    "imagem": ""
   }
 ]

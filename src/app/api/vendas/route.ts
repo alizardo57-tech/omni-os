@@ -18,6 +18,20 @@ export async function POST(req: Request) {
   for (const item of parsed.data.itens) {
     const prod = db.produtos.find(p => p.id === item.produtoId);
     if (prod) prod.estoque = Math.max(0, prod.estoque - item.qtd);
+
+    const ficha = (db.fichasTecnicas || []).find(f => f.produtoId === item.produtoId);
+    if (ficha && db.insumos) {
+      for (const fi of ficha.itens) {
+        const ins = db.insumos.find(x => x.id === fi.insumoId);
+        if (!ins) continue;
+        const consumoTotal = fi.quantidade * item.qtd;
+        ins.estoqueAtual = Math.max(0, Number((ins.estoqueAtual - consumoTotal).toFixed(2)));
+        if (ins.porcaoPadrao > 0 && ins.porcoesProntas > 0) {
+          const porcoesUsadas = consumoTotal / ins.porcaoPadrao;
+          ins.porcoesProntas = Math.max(0, Number((ins.porcoesProntas - porcoesUsadas).toFixed(2)));
+        }
+      }
+    }
   }
   const subtotal = parsed.data.itens.reduce((s, i) => s + i.qtd * i.precoUnit, 0);
   const taxaEntrega = parsed.data.taxaEntrega ?? 0;
