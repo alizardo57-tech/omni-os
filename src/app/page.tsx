@@ -51,12 +51,17 @@ export default function OmniOsHomePage() {
   const [menuUsuarioAberto, setMenuUsuarioAberto] = useState(false);
   const [menuMobileAberto, setMenuMobileAberto] = useState(false);
   const [modalNovoUsuario, setModalNovoUsuario] = useState(false);
+  const [lojaAtiva, setLojaAtiva] = useState<LojaId>('Loja 1');
 
   const verificarSessao = useCallback(async () => {
     try {
       const res = await fetch('/api/auth');
       const json = await res.json();
-      if (json.ok) setUsuario(json.usuario || null);
+      if (json.ok) {
+        const u = json.usuario || null;
+        setUsuario(u);
+        if (u?.lojaPadrao) setLojaAtiva(u.lojaPadrao);
+      }
     } finally {
       setVerificandoAuth(false);
     }
@@ -78,10 +83,10 @@ export default function OmniOsHomePage() {
   };
 
   const carregar = useCallback(async () => {
-    const res = await fetch('/api/overview');
+    const res = await fetch(`/api/overview?loja=${encodeURIComponent(lojaAtiva)}`);
     const json = await res.json();
     if (json.ok) setDados(json);
-  }, []);
+  }, [lojaAtiva]);
 
   useEffect(() => {
     verificarSessao();
@@ -103,7 +108,14 @@ export default function OmniOsHomePage() {
   }
 
   if (!usuario) {
-    return <OmniLoginScreen onAutenticado={u => setUsuario(u)} />;
+    return (
+      <OmniLoginScreen
+        onAutenticado={u => {
+          setUsuario(u);
+          if (u?.lojaPadrao) setLojaAtiva(u.lojaPadrao);
+        }}
+      />
+    );
   }
 
   const produtosFiltrados = (dados?.produtos || []).filter(p =>
@@ -149,7 +161,28 @@ export default function OmniOsHomePage() {
             </div>
           </div>
 
-          <div className="flex items-center gap-4">
+          <div className="flex items-center gap-3 sm:gap-4">
+            {usuario.perfil === 'admin' ? (
+              <div className="flex items-center bg-zinc-100 rounded-xl p-1 border border-zinc-200 text-xs font-bold">
+                {(['Loja 1', 'Loja 2'] as const).map(l => (
+                  <button
+                    key={l}
+                    type="button"
+                    onClick={() => setLojaAtiva(l)}
+                    className={`px-2.5 py-1 rounded-lg transition ${
+                      lojaAtiva === l ? 'bg-[#8B0029] text-white shadow-xs' : 'text-zinc-600 hover:text-zinc-900'
+                    }`}
+                  >
+                    {l}
+                  </button>
+                ))}
+              </div>
+            ) : (
+              <span className="px-2.5 py-1 rounded-lg bg-[#8B0029]/10 text-[#8B0029] text-xs font-black border border-[#8B0029]/20">
+                {lojaAtiva}
+              </span>
+            )}
+
             <button
               onClick={alternarTelaCheia}
               title="Tela Cheia"
@@ -228,7 +261,7 @@ export default function OmniOsHomePage() {
               caixaAbertura={dados.caixaAbertura}
               whatsappDono={dados.empresa.whatsappDono}
               camilaWebhookUrl={dados.empresa.camilaWebhookUrl}
-              lojaPadrao={usuario.lojaPadrao}
+              lojaPadrao={lojaAtiva}
               perfil={usuario.perfil}
               modalidadeInicial={modalidadePdv}
               onAtualizar={carregar}
@@ -253,6 +286,8 @@ export default function OmniOsHomePage() {
               movimentacoes={dados.movimentacoesFinanceiras || []}
               whatsappDono={dados.empresa.whatsappDono}
               camilaWebhookUrl={dados.empresa.camilaWebhookUrl}
+              caixaAbertura={dados.caixaAbertura}
+              lojaAtiva={lojaAtiva}
               onAtualizar={carregar}
             />
           ) : aba === 'relatorios' ? (
@@ -267,7 +302,13 @@ export default function OmniOsHomePage() {
           ) : aba === 'lojaonline' ? (
             <OmniLojaOnline nomeEmpresa={dados.empresa.nome} totalProdutos={dados.produtos.length} />
           ) : aba === 'configuracoes' ? (
-            <OmniConfiguracoes empresa={dados.empresa} motoboys={dados.motoboys} onAtualizar={carregar} />
+            <OmniConfiguracoes
+              empresa={dados.empresa}
+              motoboys={dados.motoboys}
+              bairrosLoja={dados.bairrosLoja || {}}
+              lojaAtiva={lojaAtiva}
+              onAtualizar={carregar}
+            />
           ) : (
             <OmniSuporte />
           )}

@@ -1,8 +1,9 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { ArrowDownCircle, ArrowUpCircle, DollarSign, Plus, Trash2, Wallet } from 'lucide-react';
 import type { MovimentacaoFinanceira, Venda } from '@/lib/schemas';
+import type { CaixaAbertura } from '@/lib/store';
 import { OmniFechamentoCaixa } from './OmniFechamentoCaixa';
 
 export function OmniFinanceiro({
@@ -10,21 +11,29 @@ export function OmniFinanceiro({
   movimentacoes,
   whatsappDono,
   camilaWebhookUrl,
+  caixaAbertura = null,
+  lojaAtiva = 'Loja 1',
   onAtualizar
 }: {
   vendas: Venda[];
   movimentacoes: MovimentacaoFinanceira[];
   whatsappDono?: string;
   camilaWebhookUrl?: string;
+  caixaAbertura?: CaixaAbertura | null;
+  lojaAtiva?: 'Loja 1' | 'Loja 2';
   onAtualizar: () => void;
 }) {
   const [tipo, setTipo] = useState<'entrada' | 'saida'>('saida');
   const [descricao, setDescricao] = useState('');
   const [categoria, setCategoria] = useState('Motoboy / Entrega');
   const [valor, setValor] = useState('');
-  const [loja, setLoja] = useState<'Loja 1' | 'Loja 2'>('Loja 1');
+  const [loja, setLoja] = useState<'Loja 1' | 'Loja 2'>(lojaAtiva);
   const [pagamento, setPagamento] = useState('Dinheiro');
   const [salvando, setSalvando] = useState(false);
+
+  useEffect(() => {
+    setLoja(lojaAtiva);
+  }, [lojaAtiva]);
 
   const receitaVendas = vendas.reduce((s, v) => s + Number(v.total || 0), 0);
   const entradasAvulsas = movimentacoes.filter(m => m.tipo === 'entrada').reduce((s, m) => s + m.valor, 0);
@@ -84,6 +93,8 @@ export function OmniFinanceiro({
           vendas={vendas}
           whatsappDonoInicial={whatsappDono}
           camilaWebhookInicial={camilaWebhookUrl}
+          caixaAbertura={caixaAbertura}
+          lojaAtiva={lojaAtiva}
           onAtualizar={onAtualizar}
         />
       </div>

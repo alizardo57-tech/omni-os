@@ -4,7 +4,7 @@ import { useEffect, useState } from 'react';
 import { Bike, CheckCircle2, Minus, Plus, ShoppingBag, Store, UtensilsCrossed, X } from 'lucide-react';
 import type { Produto } from '@/lib/schemas';
 import { ordenarProdutosAlfabeticamente } from '@/lib/ordenacao';
-import { BAIRROS_LIMEIRA_PADRAO, type LojaId } from '@/lib/bairrosLimeira';
+import { BAIRROS_LIMEIRA_PADRAO, resolverLojaPorBairro, type LojaId } from '@/lib/bairrosLimeira';
 
 export default function CardapioDigitalPage() {
   const [nomeEmpresa, setNomeEmpresa] = useState('Bella Pizza');
@@ -143,13 +143,13 @@ export default function CardapioDigitalPage() {
       setErroCheckout('Informe seu nome ou número da mesa.');
       return;
     }
-    if (modalidade === 'entrega' && (!telefone.trim() || !endereco.trim())) {
-      setErroCheckout('Para entrega, informe seu WhatsApp e o endereço completo.');
+    if (modalidade === 'entrega' && (!telefone.trim() || !bairro.trim() || !endereco.trim())) {
+      setErroCheckout('Para entrega, informe seu WhatsApp, selecione o bairro e preencha o endereço completo.');
       return;
     }
     setErroCheckout(null);
     setEnviando(true);
-    const lojaRoteada: LojaId = bairro && bairrosLoja[bairro] ? bairrosLoja[bairro] : 'Loja 1';
+    const { loja: lojaRoteada, bairroDetectado } = resolverLojaPorBairro(bairro, endereco, bairrosLoja, 'Loja 1');
     const valorPagoNum = pagamento === 'Dinheiro' ? Number(trocoPara.replace(',', '.')) || 0 : 0;
     try {
       const res = await fetch('/api/vendas', {
@@ -161,7 +161,7 @@ export default function CardapioDigitalPage() {
           modalidade,
           pagamento,
           endereco: modalidade === 'entrega' ? endereco.trim() : '',
-          bairro: modalidade === 'entrega' ? bairro.trim() : '',
+          bairro: modalidade === 'entrega' ? (bairroDetectado || bairro.trim()) : '',
           loja: lojaRoteada,
           observacao: observacaoGeral.trim(),
           taxaEntrega,
@@ -180,7 +180,8 @@ export default function CardapioDigitalPage() {
       });
       const data = await res.json();
       if (data.ok) {
-        setPedidoOk(data.venda.id);
+        const unidadeConfirmada = data.lojaRoteada || data.venda?.loja || lojaRoteada;
+        setPedidoOk(`${data.venda.id} (${unidadeConfirmada})`);
         setCarrinho({});
         setObservacoes({});
         setPizzasMontadas([]);
@@ -534,11 +535,16 @@ export default function CardapioDigitalPage() {
                   onChange={e => setBairro(e.target.value)}
                   className="w-full border border-zinc-300 rounded-xl px-3 py-2.5"
                 >
-                  <option value="">Selecione seu bairro (Limeira)...</option>
+                  <option value="">Selecione seu bairro para entrega *</option>
                   {Object.keys(bairrosLoja).sort().map(b => (
                     <option key={b} value={b}>{b}</option>
                   ))}
                 </select>
+                {bairro && bairrosLoja[bairro] && (
+                  <div className="text-[11px] font-bold text-emerald-700 bg-emerald-50 border border-emerald-200 rounded-lg px-2.5 py-1.5">
+                    Entrega direcionada automaticamente para: {bairrosLoja[bairro]}
+                  </div>
+                )}
                 <input
                   value={endereco}
                   onChange={e => setEndereco(e.target.value)}

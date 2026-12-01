@@ -3,6 +3,7 @@ import { z } from 'zod';
 import { VendaCreateSchema } from '@/lib/schemas';
 import { lerOmniDb, salvarOmniDb } from '@/lib/store';
 import { imprimirComandaOmni } from '@/lib/impressao';
+import { resolverLojaPorBairro } from '@/lib/bairrosLimeira';
 
 export async function GET() {
   const db = lerOmniDb();
@@ -45,10 +46,26 @@ export async function POST(req: Request) {
     ...(db.comandasFantasmas || [])
   ].map(v => Number(String(v.id || '').replace(/\D/g, '')) || 0);
   const proximoNum = Math.max(10472, ...todosIds) + 1;
+  let lojaFinal = parsed.data.loja || 'Loja 1';
+  let bairroFinal = (parsed.data.bairro || '').trim();
+  if (parsed.data.modalidade === 'entrega') {
+    const resolvido = resolverLojaPorBairro(
+      parsed.data.bairro,
+      parsed.data.endereco,
+      db.bairrosLoja || {},
+      lojaFinal
+    );
+    lojaFinal = resolvido.loja;
+    if (resolvido.bairroDetectado) {
+      bairroFinal = resolvido.bairroDetectado;
+    }
+  }
   const venda = {
     id: `OS-${proximoNum}`,
     criadoEm: new Date().toISOString(),
     ...parsed.data,
+    bairro: bairroFinal,
+    loja: lojaFinal,
     subtotal: Number(subtotal.toFixed(2)),
     taxaEntrega: Number(taxaEntrega.toFixed(2)),
     desconto: Number(desconto.toFixed(2)),
@@ -60,7 +77,7 @@ export async function POST(req: Request) {
   db.vendas.unshift(venda);
   salvarOmniDb(db);
   imprimirComandaOmni(venda, false, db.empresa.nome);
-  return NextResponse.json({ ok: true, venda }, { status: 201 });
+  return NextResponse.json({ ok: true, venda, lojaRoteada: lojaFinal }, { status: 201 });
 }
 
 const PatchSchema = z.object({

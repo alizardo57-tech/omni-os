@@ -51,9 +51,12 @@ export interface OmniDb {
   bairrosLoja?: Record<string, LojaId>;
   motoboys?: string[];
   caixaAbertura?: CaixaAbertura | null;
+  caixaAberturaPorLoja?: Partial<Record<LojaId, CaixaAbertura | null>>;
   ultimoDiaOperacao?: string;
   resumoDiaAnterior?: ResumoDiaAnterior | null;
   historicoDiario?: ResumoDiaAnterior[];
+  resumoDiaAnteriorPorLoja?: Partial<Record<LojaId, ResumoDiaAnterior | null>>;
+  historicoDiarioPorLoja?: Partial<Record<LojaId, ResumoDiaAnterior[]>>;
   historicoDiarioSeed16?: boolean;
   insumos?: Insumo[];
   fichasTecnicas?: FichaTecnica[];

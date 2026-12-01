@@ -112,7 +112,12 @@ export async function POST(req: Request) {
     f => parsed.data.loja === 'Todas' || (f.loja || 'Loja 1') === parsed.data.loja
   );
 
-  const fundoTroco = Number(db.caixaAbertura?.fundoTroco || 0);
+  const fundoTroco = Number(
+    (parsed.data.loja !== 'Todas'
+      ? db.caixaAberturaPorLoja?.[parsed.data.loja]?.fundoTroco ??
+        (parsed.data.loja === 'Loja 1' ? db.caixaAbertura?.fundoTroco : 0)
+      : db.caixaAbertura?.fundoTroco) || 0
+  );
   const vendasDinheiro = porPagamento['Dinheiro'] || 0;
   const entradasDinheiro = movs
     .filter(m => m.tipo === 'entrada' && (m.pagamento || 'Dinheiro') === 'Dinheiro')
@@ -195,13 +200,40 @@ export async function POST(req: Request) {
           porPagamento: pagDia
         };
         acumularResumoHistorico(db, resumo);
-        db.resumoDiaAnterior = resumo;
+        if (parsed.data.loja !== 'Todas') {
+          const lojaId = parsed.data.loja;
+          const histAtual = [...(db.historicoDiarioPorLoja?.[lojaId] || [])];
+          const idxH = histAtual.findIndex(h => h.data === resumo.data);
+          if (idxH >= 0) {
+            histAtual[idxH].qtdPedidos += resumo.qtdPedidos;
+            histAtual[idxH].totalVendas = Number((histAtual[idxH].totalVendas + resumo.totalVendas).toFixed(2));
+            for (const [f, v] of Object.entries(resumo.porPagamento)) {
+              histAtual[idxH].porPagamento[f] = Number(((histAtual[idxH].porPagamento[f] || 0) + v).toFixed(2));
+            }
+          } else {
+            histAtual.unshift({ ...resumo, porPagamento: { ...resumo.porPagamento } });
+          }
+          db.historicoDiarioPorLoja = { ...(db.historicoDiarioPorLoja || {}), [lojaId]: histAtual.slice(0, 60) };
+          db.resumoDiaAnteriorPorLoja = { ...(db.resumoDiaAnteriorPorLoja || {}), [lojaId]: resumo };
+          if (lojaId === 'Loja 1') db.resumoDiaAnterior = resumo;
+        } else {
+          db.resumoDiaAnterior = resumo;
+        }
       }
     }
     if (parsed.data.loja === 'Todas') {
       db.vendas = [];
+      db.movimentacoesFinanceiras = [];
+      db.comandasFantasmas = [];
+      db.caixaAbertura = null;
+      db.caixaAberturaPorLoja = { 'Loja 1': null, 'Loja 2': null };
     } else {
-      db.vendas = db.vendas.filter(v => (v.loja || 'Loja 1') !== parsed.data.loja);
+      const lojaId = parsed.data.loja;
+      db.vendas = db.vendas.filter(v => (v.loja || 'Loja 1') !== lojaId);
+      db.movimentacoesFinanceiras = (db.movimentacoesFinanceiras || []).filter(m => (m.loja || 'Loja 1') !== lojaId);
+      db.comandasFantasmas = (db.comandasFantasmas || []).filter(f => (f.loja || 'Loja 1') !== lojaId);
+      db.caixaAberturaPorLoja = { ...(db.caixaAberturaPorLoja || {}), [lojaId]: null };
+      if (lojaId === 'Loja 1') db.caixaAbertura = null;
     }
   }
 

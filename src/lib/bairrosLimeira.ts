@@ -72,3 +72,38 @@ export function detectarBairroNoEndereco(
   }
   return null;
 }
+
+/**
+ * Resolve a loja responsavel (Loja 1 ou Loja 2) a partir do bairro informado
+ * ou detectado no endereco, ignorando acentos e maiusculas/minusculas.
+ */
+export function resolverLojaPorBairro(
+  bairro: string | undefined,
+  endereco: string | undefined,
+  bairrosLoja: Record<string, LojaId>,
+  fallback: LojaId = 'Loja 1'
+): { loja: LojaId; bairroDetectado: string } {
+  const mapa = bairrosLoja || {};
+  if (bairro && bairro.trim()) {
+    if (mapa[bairro.trim()]) {
+      return { loja: mapa[bairro.trim()], bairroDetectado: bairro.trim() };
+    }
+    const normAlvo = normalizarTexto(bairro);
+    for (const [nome, loja] of Object.entries(mapa)) {
+      if (normalizarTexto(nome) === normAlvo) {
+        return { loja, bairroDetectado: nome };
+      }
+    }
+    const parcial = detectarBairroNoEndereco(bairro, mapa);
+    if (parcial && mapa[parcial]) {
+      return { loja: mapa[parcial], bairroDetectado: parcial };
+    }
+  }
+  if (endereco && endereco.trim()) {
+    const detectado = detectarBairroNoEndereco(endereco, mapa);
+    if (detectado && mapa[detectado]) {
+      return { loja: mapa[detectado], bairroDetectado: detectado };
+    }
+  }
+  return { loja: fallback, bairroDetectado: (bairro || '').trim() };
+}

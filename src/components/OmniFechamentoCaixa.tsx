@@ -11,17 +11,23 @@ export function OmniFechamentoCaixa({
   whatsappDonoInicial = '',
   camilaWebhookInicial = '',
   caixaAbertura = null,
+  lojaAtiva = 'Loja 1',
   onAtualizar
 }: {
   vendas: Venda[];
   whatsappDonoInicial?: string;
   camilaWebhookInicial?: string;
   caixaAbertura?: CaixaAbertura | null;
+  lojaAtiva?: 'Loja 1' | 'Loja 2';
   onAtualizar: () => void;
 }) {
   const [aberto, setAberto] = useState(false);
   const [processando, setProcessando] = useState(false);
-  const [lojaFiltro, setLojaFiltro] = useState<'Todas' | 'Loja 1' | 'Loja 2'>('Todas');
+  const [lojaFiltro, setLojaFiltro] = useState<'Todas' | 'Loja 1' | 'Loja 2'>(lojaAtiva);
+
+  useEffect(() => {
+    setLojaFiltro(lojaAtiva);
+  }, [lojaAtiva]);
   const [whatsappDono, setWhatsappDono] = useState(whatsappDonoInicial);
   const [camilaWebhookUrl, setCamilaWebhookUrl] = useState(camilaWebhookInicial);
   const [configCamilaAberta, setConfigCamilaAberta] = useState(false);
@@ -68,7 +74,10 @@ export function OmniFechamentoCaixa({
       await fetch('/api/overview', {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ fundoTroco: val })
+        body: JSON.stringify({
+          fundoTroco: val,
+          loja: lojaFiltro === 'Loja 2' ? 'Loja 2' : 'Loja 1'
+        })
       });
       setFeedback(`✅ Fundo de troco de R$ ${val.toFixed(2)} registrado para hoje!`);
       onAtualizar();

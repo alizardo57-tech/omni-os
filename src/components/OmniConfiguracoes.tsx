@@ -1,12 +1,15 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { CheckCircle2, HardDriveDownload, Save, Settings, Trash2, UserPlus, Users } from 'lucide-react';
+import { CheckCircle2, HardDriveDownload, MapPin, Plus, Save, Settings, Trash2, UserPlus, Users } from 'lucide-react';
+import type { LojaId } from '@/lib/bairrosLimeira';
 import type { UsuarioPublico } from '@/lib/schemas';
 
 export function OmniConfiguracoes({
   empresa,
   motoboys = ['Motoboy 1', 'Motoboy 2', 'Motoboy 3'],
+  bairrosLoja = {},
+  lojaAtiva = 'Loja 1',
   onAtualizar
 }: {
   empresa: {
@@ -18,6 +21,8 @@ export function OmniConfiguracoes({
     camilaWebhookUrl?: string;
   };
   motoboys?: string[];
+  bairrosLoja?: Record<string, LojaId>;
+  lojaAtiva?: LojaId;
   onAtualizar: () => void;
 }) {
   const [nome, setNome] = useState(empresa.nome);
@@ -42,6 +47,54 @@ export function OmniConfiguracoes({
   const [novoPerfil, setNovoPerfil] = useState<'admin' | 'funcionario'>('funcionario');
   const [novaLoja, setNovaLoja] = useState<'Loja 1' | 'Loja 2'>('Loja 1');
   const [msgUsuario, setMsgUsuario] = useState('');
+  const [mapaBairros, setMapaBairros] = useState<Record<string, LojaId>>(bairrosLoja);
+  const [buscaBairro, setBuscaBairro] = useState('');
+  const [novoBairro, setNovoBairro] = useState('');
+  const [novoBairroLoja, setNovoBairroLoja] = useState<LojaId>('Loja 1');
+  const [listaMassa, setListaMassa] = useState('');
+  const [massaLoja, setMassaLoja] = useState<LojaId>('Loja 1');
+  const [msgBairros, setMsgBairros] = useState('');
+
+  useEffect(() => {
+    setMapaBairros(bairrosLoja);
+  }, [bairrosLoja]);
+
+  const salvarMapaBairros = async (proximo: Record<string, LojaId>, feedback: string) => {
+    setMapaBairros(proximo);
+    setMsgBairros('');
+    const res = await fetch('/api/overview', {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ bairrosLoja: proximo })
+    });
+    if ((await res.json()).ok) {
+      setMsgBairros(feedback);
+      onAtualizar();
+    }
+  };
+
+  const adicionarBairroUnico = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const limpo = novoBairro.trim();
+    if (!limpo) return;
+    const proximo = { ...mapaBairros, [limpo]: novoBairroLoja };
+    setNovoBairro('');
+    await salvarMapaBairros(proximo, `Bairro "${limpo}" direcionado para ${novoBairroLoja}.`);
+  };
+
+  const importarBairrosEmMassa = async () => {
+    const linhas = listaMassa
+      .split(/\r?\n|,|;/)
+      .map(s => s.trim())
+      .filter(Boolean);
+    if (linhas.length === 0) return;
+    const proximo = { ...mapaBairros };
+    for (const nomeB of linhas) {
+      proximo[nomeB] = massaLoja;
+    }
+    setListaMassa('');
+    await salvarMapaBairros(proximo, `${linhas.length} bairro(s) atribuídos para ${massaLoja} com sucesso!`);
+  };
 
   const carregarUsuarios = () => {
     fetch('/api/auth')
@@ -99,7 +152,7 @@ export function OmniConfiguracoes({
   };
 
   const zerarValoresDeTeste = async () => {
-    if (!window.confirm('Zerar todas as vendas, financeiro e auditoria de teste? Produtos, clientes e usuários serão mantidos.')) {
+    if (!window.confirm(`Zerar vendas, financeiro e auditoria de teste somente da ${lojaAtiva}? Produtos, clientes, usuários e a outra loja serão mantidos intactos.`)) {
       return;
     }
     setZerandoTeste(true);
@@ -108,10 +161,10 @@ export function OmniConfiguracoes({
       const res = await fetch('/api/overview', {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ zerarValoresTeste: true })
+        body: JSON.stringify({ zerarValoresTeste: true, loja: lojaAtiva })
       });
       if ((await res.json()).ok) {
-        setMsgZerar('✅ Valores zerados com sucesso! (Backup salvo antes em Documents\\OmniOS-Backups).');
+        setMsgZerar(`✅ Valores da ${lojaAtiva} zerados com sucesso! (Backup salvo antes).`);
         onAtualizar();
       }
     } finally {
@@ -358,6 +411,118 @@ export function OmniConfiguracoes({
               )}
             </div>
           ))}
+        </div>
+      </div>
+
+      <div className="bg-white rounded-2xl border border-zinc-200 p-5 shadow-xs space-y-4 text-xs">
+        <div>
+          <h3 className="text-sm font-black text-zinc-900 flex items-center gap-1.5">
+            <MapPin className="w-4 h-4 text-[#8B0029]" /> Roteamento da Loja Online por Bairro (Loja 1 × Loja 2)
+          </h3>
+          <p className="text-zinc-500">
+            Todo pedido de entrega feito na Loja Online (/cardapio) cai automaticamente na unidade configurada para o bairro do cliente.
+          </p>
+        </div>
+
+        <form onSubmit={adicionarBairroUnico} className="flex flex-wrap gap-2">
+          <input
+            value={novoBairro}
+            onChange={e => setNovoBairro(e.target.value)}
+            placeholder="Nome do bairro (ex: Centro)"
+            className="flex-1 min-w-[180px] border border-zinc-300 rounded-xl px-3 py-2 outline-none focus:border-[#8B0029]"
+          />
+          <select
+            value={novoBairroLoja}
+            onChange={e => setNovoBairroLoja(e.target.value as LojaId)}
+            className="border border-zinc-300 rounded-xl px-3 py-2 font-bold"
+          >
+            <option value="Loja 1">Loja 1</option>
+            <option value="Loja 2">Loja 2</option>
+          </select>
+          <button
+            type="submit"
+            className="px-4 py-2 rounded-xl bg-[#8B0029] hover:bg-[#A50034] text-white font-bold inline-flex items-center gap-1"
+          >
+            <Plus className="w-3.5 h-3.5" /> Adicionar Bairro
+          </button>
+        </form>
+
+        <div className="bg-zinc-50 border border-zinc-200 rounded-xl p-3 space-y-2">
+          <div className="font-bold text-zinc-800">Importar lista de bairros em massa (1 bairro por linha ou separado por vírgula)</div>
+          <textarea
+            rows={3}
+            value={listaMassa}
+            onChange={e => setListaMassa(e.target.value)}
+            placeholder={'Centro\nVila Claudia\nJardim Paulista'}
+            className="w-full border border-zinc-300 rounded-xl px-3 py-2 outline-none focus:border-[#8B0029] bg-white"
+          />
+          <div className="flex flex-wrap items-center gap-2">
+            <select
+              value={massaLoja}
+              onChange={e => setMassaLoja(e.target.value as LojaId)}
+              className="border border-zinc-300 rounded-xl px-3 py-1.5 font-bold bg-white"
+            >
+              <option value="Loja 1">Direcionar lista para Loja 1</option>
+              <option value="Loja 2">Direcionar lista para Loja 2</option>
+            </select>
+            <button
+              type="button"
+              onClick={importarBairrosEmMassa}
+              className="px-3.5 py-1.5 rounded-xl bg-zinc-900 hover:bg-zinc-800 text-white font-bold"
+            >
+              Aplicar Lista
+            </button>
+          </div>
+        </div>
+
+        {msgBairros && <p className="font-bold text-emerald-700">{msgBairros}</p>}
+
+        <input
+          value={buscaBairro}
+          onChange={e => setBuscaBairro(e.target.value)}
+          placeholder={`Filtrar entre os ${Object.keys(mapaBairros).length} bairros cadastrados...`}
+          className="w-full border border-zinc-300 rounded-xl px-3 py-2 outline-none focus:border-[#8B0029]"
+        />
+
+        <div className="max-h-64 overflow-y-auto divide-y divide-zinc-100 border border-zinc-200 rounded-xl">
+          {Object.entries(mapaBairros)
+            .filter(([nomeB]) => nomeB.toLowerCase().includes(buscaBairro.toLowerCase()))
+            .sort(([a], [b]) => a.localeCompare(b))
+            .map(([nomeB, lojaB]) => (
+              <div key={nomeB} className="flex items-center justify-between px-3 py-2 gap-2">
+                <span className="font-semibold text-zinc-800">{nomeB}</span>
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() =>
+                      salvarMapaBairros(
+                        { ...mapaBairros, [nomeB]: lojaB === 'Loja 1' ? 'Loja 2' : 'Loja 1' },
+                        `"${nomeB}" alterado para ${lojaB === 'Loja 1' ? 'Loja 2' : 'Loja 1'}.`
+                      )
+                    }
+                    className={`px-2.5 py-1 rounded-lg font-bold transition ${
+                      lojaB === 'Loja 1'
+                        ? 'bg-[#8B0029]/10 text-[#8B0029] hover:bg-[#8B0029]/20'
+                        : 'bg-sky-100 text-sky-800 hover:bg-sky-200'
+                    }`}
+                  >
+                    {lojaB} (trocar)
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const copia = { ...mapaBairros };
+                      delete copia[nomeB];
+                      salvarMapaBairros(copia, `Bairro "${nomeB}" removido.`);
+                    }}
+                    className="text-rose-600 hover:text-rose-800 p-1"
+                    title="Remover bairro"
+                  >
+                    <Trash2 className="w-3.5 h-3.5" />
+                  </button>
+                </div>
+              </div>
+            ))}
         </div>
       </div>
     </div>

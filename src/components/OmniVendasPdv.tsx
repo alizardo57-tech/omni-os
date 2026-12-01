@@ -52,7 +52,12 @@ export function OmniVendasPdv({
   const [motoboy, setMotoboy] = useState('');
   const clienteInputRef = useRef<HTMLInputElement | null>(null);
   const qtdVendasAnteriorRef = useRef<number>(vendas.length);
-  const [filtroLojaCozinha, setFiltroLojaCozinha] = useState<'Todas' | LojaId>('Todas');
+  const [filtroLojaCozinha, setFiltroLojaCozinha] = useState<'Todas' | LojaId>(lojaPadrao);
+
+  useEffect(() => {
+    setLoja(lojaPadrao);
+    setFiltroLojaCozinha(lojaPadrao);
+  }, [lojaPadrao]);
   const [buscaFila, setBuscaFila] = useState('');
   const [modalBairrosAberto, setModalBairrosAberto] = useState(false);
   const [buscaBairro, setBuscaBairro] = useState('');
