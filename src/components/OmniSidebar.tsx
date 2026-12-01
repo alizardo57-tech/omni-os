@@ -8,6 +8,7 @@ import {
   DollarSign,
   Users,
   BarChart3,
+  Bot,
   Globe,
   Settings,
   Headphones,
@@ -24,6 +25,7 @@ export type AbaOmni =
   | 'financeiro'
   | 'clientes'
   | 'relatorios'
+  | 'agentes'
   | 'lojaonline'
   | 'configuracoes'
   | 'suporte';
@@ -36,6 +38,7 @@ const ITENS_MENU: { id: AbaOmni; label: string; icon: React.ComponentType<{ clas
   { id: 'financeiro', label: 'Financeiro', icon: DollarSign, seta: true },
   { id: 'clientes', label: 'Clientes', icon: Users, seta: true },
   { id: 'relatorios', label: 'Relatórios', icon: BarChart3, seta: true },
+  { id: 'agentes', label: 'Agentes IA', icon: Bot, seta: true },
   { id: 'lojaonline', label: 'Loja Online', icon: Globe, seta: true },
   { id: 'configuracoes', label: 'Configurações', icon: Settings },
   { id: 'suporte', label: 'Suporte', icon: Headphones }
@@ -57,7 +60,7 @@ export function OmniSidebar({
   const itensVisiveis =
     perfil === 'admin'
       ? ITENS_MENU
-      : ITENS_MENU.filter(i => i.id !== 'financeiro' && i.id !== 'relatorios' && i.id !== 'configuracoes');
+      : ITENS_MENU.filter(i => i.id !== 'financeiro' && i.id !== 'relatorios' && i.id !== 'configuracoes' && i.id !== 'agentes');
 
   const conteudo = (mobile = false) => (
     <aside

@@ -9,10 +9,12 @@ import { OmniClientes, OmniEstoque } from '@/components/OmniEstoqueClientes';
 import { OmniPorcionamento } from '@/components/OmniPorcionamento';
 import { OmniFinanceiro } from '@/components/OmniFinanceiro';
 import { OmniRelatorios } from '@/components/OmniRelatorios';
+import { OmniAgentes } from '@/components/OmniAgentes';
 import { OmniLojaOnline } from '@/components/OmniLojaOnline';
 import { OmniConfiguracoes } from '@/components/OmniConfiguracoes';
 import { OmniSuporte } from '@/components/OmniSuporte';
 import { OmniCriarUsuarioModal, OmniLoginScreen } from '@/components/OmniAuthModal';
+import type { AlertaAgentePizza } from '@/lib/agentesPizza';
 import type { LojaId } from '@/lib/bairrosLimeira';
 import type { CaixaAbertura, ResumoDiaAnterior } from '@/lib/store';
 import type { Cliente, ComandaFantasma, MovimentacaoFinanceira, Produto, UsuarioPublico, Venda } from '@/lib/schemas';
@@ -37,6 +39,7 @@ interface OverviewPayload {
   caixaAbertura?: CaixaAbertura | null;
   movimentacoesFinanceiras?: MovimentacaoFinanceira[];
   bairrosLoja?: Record<string, LojaId>;
+  alertasAgentes?: AlertaAgentePizza[];
   kpis: { vendasMes: number; produtosEstoque: number; receitaTotal: number; clientesAtivos: number };
 }
 
@@ -298,6 +301,12 @@ export default function OmniOsHomePage() {
               comandasFantasmas={dados.comandasFantasmas || []}
               resumoDiaAnterior={dados.resumoDiaAnterior || null}
               historicoDiario={dados.historicoDiario || []}
+            />
+          ) : aba === 'agentes' && usuario.perfil === 'admin' ? (
+            <OmniAgentes
+              lojaAtiva={lojaAtiva}
+              alertas={dados.alertasAgentes || []}
+              onAtualizar={carregar}
             />
           ) : aba === 'lojaonline' ? (
             <OmniLojaOnline nomeEmpresa={dados.empresa.nome} totalProdutos={dados.produtos.length} />

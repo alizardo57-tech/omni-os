@@ -6,6 +6,7 @@ import type { LojaId } from '@/lib/bairrosLimeira';
 import { lerOmniDb, salvarOmniDb } from '@/lib/store';
 import { ordenarProdutosAlfabeticamente } from '@/lib/ordenacao';
 import { gerarBackupExterno } from '@/lib/backup';
+import { gerarAlertasDos7AgentesPizza } from '@/lib/agentesPizza';
 
 const COOKIE_NAME = 'omni_session';
 
@@ -56,6 +57,20 @@ export async function GET(req: Request) {
 
   const receitaVendas = vendasFiltradas.reduce((acc, v) => acc + Number(v.total || 0), 0);
   const totalEstoque = db.produtos.reduce((acc, p) => acc + Number(p.estoque || 0), 0);
+  const alertasAgentes = gerarAlertasDos7AgentesPizza({
+    lojaAtiva: lojaEfetiva || 'Todas',
+    tempoPreparoMin: db.empresa.tempoPreparoMin || 35,
+    vendas: vendasFiltradas,
+    historicoVendas: historicoVendasFiltrado,
+    produtos: db.produtos,
+    clientes: db.clientes,
+    movimentacoes: movimentacoesFiltradas,
+    comandasFantasmas: fantasmasFiltradas,
+    caixaAbertura,
+    resumoDiaAnterior,
+    bairrosLoja: db.bairrosLoja || {},
+    insumos: db.insumos || []
+  });
 
   return NextResponse.json({
     ok: true,
@@ -72,6 +87,7 @@ export async function GET(req: Request) {
     caixaAbertura,
     movimentacoesFinanceiras: movimentacoesFiltradas,
     bairrosLoja: db.bairrosLoja || {},
+    alertasAgentes,
     kpis: {
       vendasMes: receitaVendas,
       produtosEstoque: totalEstoque,
