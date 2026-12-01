@@ -42,35 +42,34 @@ export function imprimirTextoNoNavegador(linhas: string[], titulo = 'Comanda Omn
 <body><pre>${texto}</pre></body>
 </html>`;
 
-  const iframe = document.createElement('iframe');
-  iframe.style.position = 'fixed';
-  iframe.style.right = '0';
-  iframe.style.bottom = '0';
-  iframe.style.width = '0';
-  iframe.style.height = '0';
-  iframe.style.border = '0';
-  document.body.appendChild(iframe);
+  let iframe = document.getElementById('omni-print-frame') as HTMLIFrameElement | null;
+  if (!iframe) {
+    iframe = document.createElement('iframe');
+    iframe.id = 'omni-print-frame';
+    iframe.style.position = 'fixed';
+    iframe.style.right = '0';
+    iframe.style.bottom = '0';
+    iframe.style.width = '0';
+    iframe.style.height = '0';
+    iframe.style.border = '0';
+    document.body.appendChild(iframe);
+  }
 
   const doc = iframe.contentWindow?.document;
-  if (!doc) {
-    document.body.removeChild(iframe);
-    return;
-  }
+  if (!doc) return;
   doc.open();
   doc.write(html);
   doc.close();
 
-  const disparar = () => {
+  const frameRef = iframe;
+  setTimeout(() => {
     try {
-      iframe.contentWindow?.focus();
-      iframe.contentWindow?.print();
-    } finally {
-      setTimeout(() => {
-        if (iframe.parentNode) iframe.parentNode.removeChild(iframe);
-      }, 2500);
+      frameRef.contentWindow?.focus();
+      frameRef.contentWindow?.print();
+    } catch {
+      // fallback se bloqueado
     }
-  };
-  setTimeout(disparar, 120);
+  }, 150);
 }
 
 export function imprimirComandaNoNavegador(venda: Venda, nomeEmpresa = 'BELLA PIZZA'): void {
