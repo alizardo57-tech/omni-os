@@ -1,7 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useState } from 'react';
-import { Bell, ChevronDown, LogOut, Maximize2, Menu, Minimize2, Search, User, UserPlus } from 'lucide-react';
+import { Bell, ChevronDown, LogOut, Maximize2, Menu, Minimize2, Moon, Search, Sun, User, UserPlus } from 'lucide-react';
 import { OmniBottomNav, OmniSidebar, type AbaOmni } from '@/components/OmniSidebar';
 import { OmniDashboard } from '@/components/OmniDashboard';
 import { OmniVendasPdv } from '@/components/OmniVendasPdv';
@@ -52,7 +52,38 @@ export default function OmniOsHomePage() {
   const [usuario, setUsuario] = useState<UsuarioPublico | null>(null);
   const [verificandoAuth, setVerificandoAuth] = useState(true);
   const [menuUsuarioAberto, setMenuUsuarioAberto] = useState(false);
+  const [menuDesktopAberto, setMenuDesktopAberto] = useState(true);
   const [menuMobileAberto, setMenuMobileAberto] = useState(false);
+  const [modoNoturno, setModoNoturno] = useState(false);
+
+  useEffect(() => {
+    try {
+      if (localStorage.getItem('omni_tema') === 'dark') {
+        setModoNoturno(true);
+      }
+    } catch {
+      // ignore storage errors
+    }
+  }, []);
+
+  function alternarModoNoturno() {
+    setModoNoturno(prev => {
+      const next = !prev;
+      try {
+        localStorage.setItem('omni_tema', next ? 'dark' : 'light');
+      } catch {
+        // ignore storage errors
+      }
+      return next;
+    });
+  }
+
+  function selecionarAba(novaAba: AbaOmni) {
+    setAba(novaAba);
+    if (novaAba === 'vendas') {
+      setMenuDesktopAberto(false);
+    }
+  }
   const [modalNovoUsuario, setModalNovoUsuario] = useState(false);
   const [lojaAtiva, setLojaAtiva] = useState<LojaId>('Loja 1');
 
@@ -126,13 +157,14 @@ export default function OmniOsHomePage() {
   );
 
   return (
-    <div className="min-h-screen md:h-screen md:overflow-hidden flex bg-[#F4F5F7]">
+    <div className={`min-h-screen md:h-screen md:overflow-hidden flex bg-[#F4F5F7] ${modoNoturno ? 'omni-dark' : ''}`}>
       <OmniSidebar
         abaAtiva={aba}
         perfil={usuario.perfil}
+        abertaDesktop={menuDesktopAberto}
         abertaMobile={menuMobileAberto}
         onFecharMobile={() => setMenuMobileAberto(false)}
-        onSelecionar={setAba}
+        onSelecionar={selecionarAba}
       />
 
       <div className="flex-1 flex flex-col min-w-0 min-h-screen md:h-screen md:overflow-hidden">
@@ -148,7 +180,9 @@ export default function OmniOsHomePage() {
             </button>
             <button
               type="button"
-              onClick={() => setAba('inicio')}
+              onClick={() => setMenuDesktopAberto(v => !v)}
+              aria-label={menuDesktopAberto ? 'Recolher menu' : 'Abrir menu'}
+              title={menuDesktopAberto ? 'Recolher menu' : 'Abrir menu'}
               className="hidden md:block p-1.5 rounded-lg hover:bg-zinc-100 text-zinc-700 shrink-0"
             >
               <Menu className="w-5 h-5" />
@@ -185,6 +219,16 @@ export default function OmniOsHomePage() {
                 {lojaAtiva}
               </span>
             )}
+
+            <button
+              type="button"
+              onClick={alternarModoNoturno}
+              title={modoNoturno ? 'Modo Claro' : 'Modo Noturno'}
+              aria-label={modoNoturno ? 'Modo Claro' : 'Modo Noturno'}
+              className="p-2 rounded-xl hover:bg-zinc-100 text-zinc-700"
+            >
+              {modoNoturno ? <Sun className="w-5 h-5 text-amber-400" /> : <Moon className="w-5 h-5" />}
+            </button>
 
             <button
               onClick={alternarTelaCheia}
@@ -251,7 +295,7 @@ export default function OmniOsHomePage() {
           {!dados ? (
             <div className="text-sm text-zinc-500 font-medium">Carregando Omni-OS...</div>
           ) : aba === 'inicio' ? (
-            <OmniDashboard kpis={dados.kpis} vendas={dados.vendas} onNavegar={setAba} />
+            <OmniDashboard kpis={dados.kpis} vendas={dados.vendas} onNavegar={selecionarAba} />
           ) : aba === 'vendas' ? (
             <OmniVendasPdv
               produtos={produtosFiltrados}
@@ -262,6 +306,7 @@ export default function OmniOsHomePage() {
               bairrosLoja={dados.bairrosLoja}
               motoboys={dados.motoboys}
               caixaAbertura={dados.caixaAbertura}
+              movimentacoes={dados.movimentacoesFinanceiras || []}
               whatsappDono={dados.empresa.whatsappDono}
               camilaWebhookUrl={dados.empresa.camilaWebhookUrl}
               lojaPadrao={lojaAtiva}
@@ -275,7 +320,7 @@ export default function OmniOsHomePage() {
               onAtualizar={carregar}
               onPedidoEntrega={() => {
                 setModalidadePdv('entrega');
-                setAba('vendas');
+                selecionarAba('vendas');
               }}
               onCadastrarCliente={() => setAba('clientes')}
             />
@@ -301,6 +346,7 @@ export default function OmniOsHomePage() {
               comandasFantasmas={dados.comandasFantasmas || []}
               resumoDiaAnterior={dados.resumoDiaAnterior || null}
               historicoDiario={dados.historicoDiario || []}
+              perfil={usuario.perfil}
             />
           ) : aba === 'agentes' && usuario.perfil === 'admin' ? (
             <OmniAgentes

@@ -11,7 +11,8 @@ export function OmniRelatorios({
   produtos,
   comandasFantasmas = [],
   resumoDiaAnterior = null,
-  historicoDiario = []
+  historicoDiario = [],
+  perfil = 'admin'
 }: {
   vendas: Venda[];
   historicoVendas?: Venda[];
@@ -19,15 +20,19 @@ export function OmniRelatorios({
   comandasFantasmas?: ComandaFantasma[];
   resumoDiaAnterior?: ResumoDiaAnterior | null;
   historicoDiario?: ResumoDiaAnterior[];
+  perfil?: 'admin' | 'funcionario';
 }) {
   const [buscaOrdem, setBuscaOrdem] = useState('');
   const [dataCalendario, setDataCalendario] = useState('');
   const [comandaVisualizada, setComandaVisualizada] = useState<Venda | null>(null);
 
-  const dataLocalIso = (iso: string) => {
-    const d = new Date(iso);
-    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-  };
+  const dataLocalIso = (iso: string) =>
+    new Intl.DateTimeFormat('en-CA', {
+      timeZone: 'America/Sao_Paulo',
+      year: 'numeric',
+      month: '2-digit',
+      day: '2-digit'
+    }).format(new Date(iso));
 
   const todasOrdens = (() => {
     const mapa = new Map<string, Venda>();
@@ -55,11 +60,15 @@ export function OmniRelatorios({
     .slice(0, dataCalendario ? 500 : 50);
   const totalVendas = vendas.reduce((s, v) => s + Number(v.total || 0), 0);
   const ticketMedio = vendas.length > 0 ? totalVendas / vendas.length : 0;
+  const porPagamentoTurno: Record<string, { qtd: number; total: number }> = {};
+  for (const v of vendas) {
+    const forma = v.pagamento || 'Outros';
+    if (!porPagamentoTurno[forma]) porPagamentoTurno[forma] = { qtd: 0, total: 0 };
+    porPagamentoTurno[forma].qtd += 1;
+    porPagamentoTurno[forma].total = Number((porPagamentoTurno[forma].total + Number(v.total || 0)).toFixed(2));
+  }
 
-  const hojeStr = (() => {
-    const d = new Date();
-    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-  })();
+  const hojeStr = dataLocalIso(new Date().toISOString());
   const mesAtual = hojeStr.slice(0, 7);
 
   const diasComHoje: ResumoDiaAnterior[] = (() => {
@@ -89,6 +98,21 @@ export function OmniRelatorios({
   const diasDoMes = diasComHoje.filter(d => d.data.startsWith(mesSelecionado));
   const mapaDiasDoMes: Record<string, ResumoDiaAnterior> = {};
   for (const d of diasDoMes) mapaDiasDoMes[d.data] = d;
+
+  const resumoDiaSelecionado: ResumoDiaAnterior | null = (() => {
+    if (!dataCalendario) return null;
+    if (mapaDiasDoMes[dataCalendario]) return mapaDiasDoMes[dataCalendario];
+    const ordensDia = todasOrdens.filter(v => dataLocalIso(v.criadoEm) === dataCalendario);
+    if (ordensDia.length === 0) return null;
+    const porPagamento: Record<string, number> = {};
+    let totalVendas = 0;
+    for (const v of ordensDia) {
+      const f = v.pagamento || 'Outros';
+      porPagamento[f] = Number(((porPagamento[f] || 0) + Number(v.total || 0)).toFixed(2));
+      totalVendas = Number((totalVendas + Number(v.total || 0)).toFixed(2));
+    }
+    return { data: dataCalendario, qtdPedidos: ordensDia.length, totalVendas, porPagamento };
+  })();
 
   const celulasCalendario = (() => {
     const [anoStr, mesStr] = mesSelecionado.split('-');
@@ -230,6 +254,31 @@ export function OmniRelatorios({
       <div className="bg-white rounded-2xl border border-zinc-200 p-5 shadow-xs space-y-3 text-xs">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div>
+            <h3 className="text-sm font-black text-zinc-900">Conferência do Turno Aberto (Fechamento de Caixa)</h3>
+            <p className="text-[11px] text-zinc-500">
+              Totais do turno atual ({vendas.length} pedidos) separados por forma de pagamento
+            </p>
+          </div>
+          <div className="text-sm font-black text-[#8B0029]">Total do Turno: R$ {totalVendas.toFixed(2)}</div>
+        </div>
+        {Object.keys(porPagamentoTurno).length === 0 ? (
+          <p className="text-zinc-400">Nenhum pedido aberto no turno atual.</p>
+        ) : (
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+            {Object.entries(porPagamentoTurno).map(([forma, info]) => (
+              <div key={forma} className="rounded-xl border border-zinc-200 bg-zinc-50 p-3">
+                <div className="text-[11px] font-bold text-zinc-500 truncate">{forma}</div>
+                <div className="text-base font-black text-zinc-900 mt-0.5">R$ {info.total.toFixed(2)}</div>
+                <div className="text-[10px] text-zinc-500">{info.qtd} pedido(s)</div>
+              </div>
+            ))}
+          </div>
+        )}
+      </div>
+
+      <div className="bg-white rounded-2xl border border-zinc-200 p-5 shadow-xs space-y-3 text-xs">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div>
             <h3 className="text-sm font-black text-zinc-900 flex items-center gap-1.5">
               <Calendar className="w-4 h-4 text-[#8B0029]" /> Fechamento Mensal Consolidado
             </h3>
@@ -350,6 +399,42 @@ export function OmniRelatorios({
             )}
           </div>
         </div>
+
+        {dataCalendario && (
+          <div className="border-t border-zinc-200 pt-3 space-y-2.5">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h4 className="text-sm font-black text-[#8B0029]">
+                📊 Detalhamento do Dia {dataCalendario.split('-').reverse().join('/')}
+              </h4>
+              {resumoDiaSelecionado ? (
+                <span className="font-black text-zinc-900 text-sm">
+                  {resumoDiaSelecionado.qtdPedidos} pedidos • Total: R$ {resumoDiaSelecionado.totalVendas.toFixed(2)}
+                </span>
+              ) : (
+                <span className="text-zinc-400 font-bold">Nenhuma venda registrada neste dia</span>
+              )}
+            </div>
+            {resumoDiaSelecionado && (
+              <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-2">
+                {Object.entries(resumoDiaSelecionado.porPagamento)
+                  .sort((a, b) => b[1] - a[1])
+                  .map(([forma, valor]) => {
+                    const pct =
+                      resumoDiaSelecionado.totalVendas > 0
+                        ? (valor / resumoDiaSelecionado.totalVendas) * 100
+                        : 0;
+                    return (
+                      <div key={forma} className="bg-rose-50/60 border border-[#8B0029]/25 rounded-xl p-2.5">
+                        <div className="text-[11px] font-bold text-zinc-600 truncate">{forma}</div>
+                        <div className="text-sm font-black text-[#8B0029]">R$ {valor.toFixed(2)}</div>
+                        <div className="text-[10px] font-bold text-zinc-500">{pct.toFixed(1)}% do dia</div>
+                      </div>
+                    );
+                  })}
+              </div>
+            )}
+          </div>
+        )}
       </div>
 
       {resumoDiaAnterior && (
@@ -597,42 +682,44 @@ export function OmniRelatorios({
         </div>
       )}
 
-      <div className="bg-white rounded-2xl border border-rose-200 p-5 shadow-xs space-y-3">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <div>
-            <h3 className="text-sm font-black text-rose-800 flex items-center gap-1.5">
-              <EyeOff className="w-4 h-4" /> Comandas Fantasmas • Auditoria de Exclusões (Visível apenas para Admin)
-            </h3>
-            <p className="text-[11px] text-zinc-500">
-              Todo pedido apagado/cancelado no PDV continua salvo aqui para controle do dono e vai no relatório diário pela Camila.
-            </p>
+      {perfil === 'admin' && (
+        <div className="bg-white rounded-2xl border border-rose-200 p-5 shadow-xs space-y-3">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h3 className="text-sm font-black text-rose-800 flex items-center gap-1.5">
+                <EyeOff className="w-4 h-4" /> Comandas Fantasmas • Auditoria de Exclusões (Visível apenas para Admin)
+              </h3>
+              <p className="text-[11px] text-zinc-500">
+                Todo pedido apagado/cancelado no PDV continua salvo aqui para controle do dono e vai no relatório diário pela Camila.
+              </p>
+            </div>
+            <span className="px-3 py-1 rounded-full bg-rose-50 border border-rose-200 text-rose-800 text-xs font-black">
+              {comandasFantasmas.length} excluídos • R$ {comandasFantasmas.reduce((s, f) => s + Number(f.total || 0), 0).toFixed(2)}
+            </span>
           </div>
-          <span className="px-3 py-1 rounded-full bg-rose-50 border border-rose-200 text-rose-800 text-xs font-black">
-            {comandasFantasmas.length} excluídos • R$ {comandasFantasmas.reduce((s, f) => s + Number(f.total || 0), 0).toFixed(2)}
-          </span>
+          {comandasFantasmas.length === 0 ? (
+            <p className="text-xs text-zinc-400">Nenhuma comanda foi excluída até o momento.</p>
+          ) : (
+            <div className="max-h-72 overflow-y-auto divide-y divide-zinc-100 border border-zinc-200 rounded-xl text-xs">
+              {comandasFantasmas.map((f, idx) => (
+                <div key={`${f.id}_${idx}`} className="p-3 space-y-1 bg-rose-50/30">
+                  <div className="flex justify-between font-black text-zinc-900">
+                    <span>
+                      {f.id} • {f.clienteNome} ({f.loja || 'Loja 1'})
+                    </span>
+                    <span className="text-rose-700">R$ {f.total.toFixed(2)}</span>
+                  </div>
+                  <div className="text-zinc-600">{f.itens.map(i => `${i.qtd}x ${i.nome}`).join(', ')}</div>
+                  <div className="text-[11px] text-zinc-500">
+                    Excluído em {new Date(f.excluidoEm).toLocaleString('pt-BR')} por <strong>{f.excluidoPor}</strong> • Status antes da exclusão:{' '}
+                    <strong className="uppercase">{f.statusAntesExclusao}</strong>
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
         </div>
-        {comandasFantasmas.length === 0 ? (
-          <p className="text-xs text-zinc-400">Nenhuma comanda foi excluída até o momento.</p>
-        ) : (
-          <div className="max-h-72 overflow-y-auto divide-y divide-zinc-100 border border-zinc-200 rounded-xl text-xs">
-            {comandasFantasmas.map((f, idx) => (
-              <div key={`${f.id}_${idx}`} className="p-3 space-y-1 bg-rose-50/30">
-                <div className="flex justify-between font-black text-zinc-900">
-                  <span>
-                    {f.id} • {f.clienteNome} ({f.loja || 'Loja 1'})
-                  </span>
-                  <span className="text-rose-700">R$ {f.total.toFixed(2)}</span>
-                </div>
-                <div className="text-zinc-600">{f.itens.map(i => `${i.qtd}x ${i.nome}`).join(', ')}</div>
-                <div className="text-[11px] text-zinc-500">
-                  Excluído em {new Date(f.excluidoEm).toLocaleString('pt-BR')} por <strong>{f.excluidoPor}</strong> • Status antes da exclusão:{' '}
-                  <strong className="uppercase">{f.statusAntesExclusao}</strong>
-                </div>
-              </div>
-            ))}
-          </div>
-        )}
-      </div>
+      )}
     </div>
   );
 }

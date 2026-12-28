@@ -64,11 +64,12 @@ export interface OmniDb {
 }
 
 export function dataLocalYYYYMMDD(d: Date): string {
-  return [
-    d.getFullYear(),
-    String(d.getMonth() + 1).padStart(2, '0'),
-    String(d.getDate()).padStart(2, '0')
-  ].join('-');
+  return new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'America/Sao_Paulo',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit'
+  }).format(d);
 }
 
 export function acumularResumoHistorico(db: OmniDb, resumo: ResumoDiaAnterior): void {

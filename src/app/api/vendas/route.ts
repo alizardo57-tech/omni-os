@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server';
 import { z } from 'zod';
-import { VendaCreateSchema } from '@/lib/schemas';
+import { ItemVendaSchema, VendaCreateSchema } from '@/lib/schemas';
 import { lerOmniDb, salvarOmniDb } from '@/lib/store';
 import { imprimirComandaOmni } from '@/lib/impressao';
 import { resolverLojaPorBairro } from '@/lib/bairrosLimeira';
@@ -46,7 +46,7 @@ export async function POST(req: Request) {
     ...(db.comandasFantasmas || [])
   ].map(v => Number(String(v.id || '').replace(/\D/g, '')) || 0);
   const proximoNum = Math.max(10472, ...todosIds) + 1;
-  let lojaFinal = parsed.data.loja || 'Loja 1';
+  const lojaFinal = parsed.data.loja || 'Loja 1';
   let bairroFinal = (parsed.data.bairro || '').trim();
   if (parsed.data.modalidade === 'entrega') {
     const resolvido = resolverLojaPorBairro(
@@ -55,7 +55,6 @@ export async function POST(req: Request) {
       db.bairrosLoja || {},
       lojaFinal
     );
-    lojaFinal = resolvido.loja;
     if (resolvido.bairroDetectado) {
       bairroFinal = resolvido.bairroDetectado;
     }
@@ -84,7 +83,19 @@ const PatchSchema = z.object({
   id: z.string().min(1),
   status: z.enum(['preparando', 'forno', 'pronto', 'saiu_entrega', 'entregue']).optional(),
   motoboy: z.string().optional(),
-  reimprimir: z.boolean().optional()
+  reimprimir: z.boolean().optional(),
+  clienteNome: z.string().min(1).optional(),
+  clienteTelefone: z.string().optional(),
+  modalidade: z.enum(['balcao', 'entrega', 'retirada']).optional(),
+  pagamento: z.string().min(1).optional(),
+  endereco: z.string().optional(),
+  bairro: z.string().optional(),
+  loja: z.enum(['Loja 1', 'Loja 2']).optional(),
+  observacao: z.string().optional(),
+  taxaEntrega: z.number().nonnegative().optional(),
+  desconto: z.number().nonnegative().optional(),
+  valorPago: z.number().nonnegative().optional(),
+  itens: z.array(ItemVendaSchema).min(1).optional()
 });
 
 export async function PATCH(req: Request) {
@@ -93,17 +104,54 @@ export async function PATCH(req: Request) {
   const db = lerOmniDb();
   const v = db.vendas.find(x => x.id === parsed.data.id);
   if (!v) return NextResponse.json({ ok: false }, { status: 404 });
+  const d = parsed.data;
   let alterou = false;
-  if (parsed.data.status) {
-    v.status = parsed.data.status;
+
+  if (d.status) {
+    v.status = d.status;
     alterou = true;
   }
-  if (parsed.data.motoboy !== undefined) {
-    v.motoboy = parsed.data.motoboy.trim();
+  if (d.motoboy !== undefined) {
+    v.motoboy = d.motoboy.trim();
     alterou = true;
   }
-  if (alterou) salvarOmniDb(db);
-  if (parsed.data.reimprimir) imprimirComandaOmni(v, true, db.empresa.nome);
+  if (d.clienteNome !== undefined) { v.clienteNome = d.clienteNome.trim(); alterou = true; }
+  if (d.clienteTelefone !== undefined) { v.clienteTelefone = d.clienteTelefone.trim(); alterou = true; }
+  if (d.modalidade !== undefined) { v.modalidade = d.modalidade; alterou = true; }
+  if (d.pagamento !== undefined) { v.pagamento = d.pagamento.trim(); alterou = true; }
+  if (d.endereco !== undefined) { v.endereco = d.endereco.trim(); alterou = true; }
+  if (d.bairro !== undefined) { v.bairro = d.bairro.trim(); alterou = true; }
+  if (d.loja !== undefined) { v.loja = d.loja; alterou = true; }
+  if (d.observacao !== undefined) { v.observacao = d.observacao.trim(); alterou = true; }
+  if (d.taxaEntrega !== undefined) { v.taxaEntrega = d.taxaEntrega; alterou = true; }
+  if (d.desconto !== undefined) { v.desconto = d.desconto; alterou = true; }
+  if (d.valorPago !== undefined) { v.valorPago = d.valorPago; alterou = true; }
+
+  if (d.itens) {
+    for (const antigo of v.itens) {
+      const prod = db.produtos.find(p => p.id === antigo.produtoId);
+      if (prod) prod.estoque += antigo.qtd;
+    }
+    for (const novo of d.itens) {
+      const prod = db.produtos.find(p => p.id === novo.produtoId);
+      if (prod) prod.estoque = Math.max(0, prod.estoque - novo.qtd);
+    }
+    v.itens = d.itens;
+    alterou = true;
+  }
+
+  if (alterou) {
+    const sub = Number(v.itens.reduce((s, i) => s + i.qtd * i.precoUnit, 0).toFixed(2));
+    const taxa = Number(v.taxaEntrega ?? 0);
+    const desc = Number(v.desconto ?? 0);
+    const tot = Number(Math.max(0, sub + taxa - desc).toFixed(2));
+    const pago = Number(v.valorPago ?? 0);
+    v.subtotal = sub;
+    v.total = tot;
+    v.troco = pago > tot ? Number((pago - tot).toFixed(2)) : 0;
+    salvarOmniDb(db);
+  }
+  if (d.reimprimir) imprimirComandaOmni(v, true, db.empresa.nome);
   return NextResponse.json({ ok: true, venda: v });
 }
 

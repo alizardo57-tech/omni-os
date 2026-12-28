@@ -47,12 +47,14 @@ const ITENS_MENU: { id: AbaOmni; label: string; icon: React.ComponentType<{ clas
 export function OmniSidebar({
   abaAtiva,
   perfil = 'admin',
+  abertaDesktop = true,
   abertaMobile = false,
   onFecharMobile,
   onSelecionar
 }: {
   abaAtiva: AbaOmni;
   perfil?: 'admin' | 'funcionario';
+  abertaDesktop?: boolean;
   abertaMobile?: boolean;
   onFecharMobile?: () => void;
   onSelecionar: (aba: AbaOmni) => void;
@@ -60,7 +62,7 @@ export function OmniSidebar({
   const itensVisiveis =
     perfil === 'admin'
       ? ITENS_MENU
-      : ITENS_MENU.filter(i => i.id !== 'financeiro' && i.id !== 'relatorios' && i.id !== 'configuracoes' && i.id !== 'agentes');
+      : ITENS_MENU.filter(i => i.id !== 'financeiro' && i.id !== 'configuracoes' && i.id !== 'agentes');
 
   const conteudo = (mobile = false) => (
     <aside
@@ -134,7 +136,7 @@ export function OmniSidebar({
 
   return (
     <>
-      <div className="hidden md:flex shrink-0">{conteudo(false)}</div>
+      {abertaDesktop && <div className="hidden md:flex shrink-0">{conteudo(false)}</div>}
       {abertaMobile && (
         <div className="fixed inset-0 z-50 flex md:hidden no-print">
           <div className="fixed inset-0 bg-black/60" onClick={onFecharMobile} />

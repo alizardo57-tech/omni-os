@@ -2,12 +2,13 @@
 
 import { useEffect, useRef, useState } from 'react';
 import { Plus, Minus, Trash2, Printer, CheckCircle2, Clock, MapPin, MessageCircle, Flame, Bike, Search, Eye, X } from 'lucide-react';
-import type { Cliente, Produto, Venda } from '@/lib/schemas';
+import type { Cliente, MovimentacaoFinanceira, Produto, Venda } from '@/lib/schemas';
 import type { CaixaAbertura } from '@/lib/store';
 import { ordenarProdutosAlfabeticamente } from '@/lib/ordenacao';
 import { detectarBairroNoEndereco, type LojaId } from '@/lib/bairrosLimeira';
-import { imprimirComandaNoNavegador } from '@/lib/impressaoNavegador';
+import { imprimirComandaNoNavegador, parsearItemComanda, type ModeloComanda } from '@/lib/impressaoNavegador';
 import { OmniFechamentoCaixa } from './OmniFechamentoCaixa';
+import { OmniEditorComanda, type PatchComanda } from './OmniEditorComanda';
 
 interface Props {
   produtos: Produto[];
@@ -18,6 +19,7 @@ interface Props {
   bairrosLoja?: Record<string, LojaId>;
   motoboys?: string[];
   caixaAbertura?: CaixaAbertura | null;
+  movimentacoes?: MovimentacaoFinanceira[];
   whatsappDono?: string;
   camilaWebhookUrl?: string;
   lojaPadrao?: LojaId;
@@ -35,6 +37,7 @@ export function OmniVendasPdv({
   bairrosLoja = {},
   motoboys = ['Motoboy 1', 'Motoboy 2', 'Motoboy 3'],
   caixaAbertura = null,
+  movimentacoes = [],
   whatsappDono = '',
   camilaWebhookUrl = '',
   lojaPadrao = 'Loja 1',
@@ -55,11 +58,52 @@ export function OmniVendasPdv({
   const qtdVendasAnteriorRef = useRef<number>(vendas.length);
   const idsConhecidosRef = useRef<Set<string>>(new Set(vendas.map(v => v.id)));
   const [filtroLojaCozinha, setFiltroLojaCozinha] = useState<'Todas' | LojaId>(lojaPadrao);
+  const [viasComanda, setViasComanda] = useState<1 | 2>(lojaPadrao === 'Loja 2' ? 2 : 1);
+  const [modeloComanda, setModeloComanda] = useState<ModeloComanda>(lojaPadrao === 'Loja 2' ? 'anota' : 'classico');
 
   useEffect(() => {
     setLoja(lojaPadrao);
     setFiltroLojaCozinha(lojaPadrao);
+    try {
+      const salvo = localStorage.getItem(`omni_vias_comanda_${lojaPadrao}`);
+      if (salvo === '1' || salvo === '2') {
+        setViasComanda(Number(salvo) as 1 | 2);
+      } else {
+        setViasComanda(lojaPadrao === 'Loja 2' ? 2 : 1);
+      }
+    } catch {
+      setViasComanda(lojaPadrao === 'Loja 2' ? 2 : 1);
+    }
   }, [lojaPadrao]);
+
+  useEffect(() => {
+    try {
+      const m = localStorage.getItem(`omni_modelo_comanda_${lojaPadrao}`);
+      setModeloComanda(m === 'anota' || m === 'classico' ? m : lojaPadrao === 'Loja 2' ? 'anota' : 'classico');
+    } catch {
+      setModeloComanda(lojaPadrao === 'Loja 2' ? 'anota' : 'classico');
+    }
+  }, [lojaPadrao]);
+
+  const alterarModeloComanda = (m: ModeloComanda) => {
+    setModeloComanda(m);
+    try {
+      localStorage.setItem(`omni_modelo_comanda_${lojaPadrao}`, m);
+    } catch {
+      // ignore storage errors
+    }
+  };
+
+  const opcoesImpressao = { modelo: modeloComanda, tempoPreparoMin };
+
+  const alterarViasComanda = (qtd: 1 | 2) => {
+    setViasComanda(qtd);
+    try {
+      localStorage.setItem(`omni_vias_comanda_${lojaPadrao}`, String(qtd));
+    } catch {
+      // ignore storage errors
+    }
+  };
   const [buscaFila, setBuscaFila] = useState('');
   const [modalBairrosAberto, setModalBairrosAberto] = useState(false);
   const [buscaBairro, setBuscaBairro] = useState('');
@@ -80,8 +124,11 @@ export function OmniVendasPdv({
   const [clienteSelecionadoId, setClienteSelecionadoId] = useState<string | null>(null);
   const [mostrarSugestoesCliente, setMostrarSugestoesCliente] = useState(false);
   const [mostrarSugestoesBairro, setMostrarSugestoesBairro] = useState(false);
+  const [mostrarEnderecoBalcao, setMostrarEnderecoBalcao] = useState(false);
   const [previaComandaAberta, setPreviaComandaAberta] = useState(false);
   const [comandaVisualizada, setComandaVisualizada] = useState<Venda | null>(null);
+  const [editandoDireto, setEditandoDireto] = useState(false);
+  const [pedidoEmEdicaoId, setPedidoEmEdicaoId] = useState<string | null>(null);
   const [mostrarFantasmas, setMostrarFantasmas] = useState(false);
   const [pedidoParaExcluir, setPedidoParaExcluir] = useState<Venda | null>(null);
   const [passoExclusao, setPassoExclusao] = useState<1 | 2>(1);
@@ -101,7 +148,7 @@ export function OmniVendasPdv({
         idsConhecidosRef.current.add(nv.id);
         const idadeMs = agora - new Date(nv.criadoEm).getTime();
         if (Number.isFinite(idadeMs) && idadeMs >= -5000 && idadeMs <= 120000) {
-          imprimirComandaNoNavegador(nv, nomeEmpresa);
+          imprimirComandaNoNavegador(nv, nomeEmpresa, viasComanda, opcoesImpressao);
         }
       }
     }
@@ -168,7 +215,7 @@ export function OmniVendasPdv({
   const isPizzaSalgadaGrande = (p: Produto) =>
     /^pizzas salgadas$/i.test((p.categoria || '').trim()) && !isBroto(p) && !isPizzaDoce(p);
 
-  const categoriasPdv = ['Todas', 'Pizzas Salgadas', 'Pizzas Doces', 'Broto', 'Bebidas', 'Bordas Recheadas', 'Trufas'];
+  const categoriasPdv = ['Todas', 'Pizzas Salgadas', 'Pizzas Doces', 'Pizzas Pré-assadas', 'Broto', 'Bebidas', 'Bordas Recheadas', 'Trufas'];
   const produtosPdv = ordenarProdutosAlfabeticamente(
     produtos.filter(p => {
       const catLimpa = (p.categoria || '').trim();
@@ -201,18 +248,72 @@ export function OmniVendasPdv({
       })
     );
   const saboresPizza = filtrarSaboresBuilder(tamanhoPizza, tipoPizzaBuilder);
+  const [buscaSabor1, setBuscaSabor1] = useState('');
+  const [buscaSabor2, setBuscaSabor2] = useState('');
+  const [qtdBuilder, setQtdBuilder] = useState(1);
+
+  const extrairCodigoPizza = (nome: string): number | null => {
+    const m = nome.trim().match(/^0*(\d+)\b/);
+    return m ? Number(m[1]) : null;
+  };
+
+  const buscarPizzaPorCodigoOuTexto = (lista: Produto[], termo: string): Produto | undefined => {
+    const q = termo.trim();
+    if (!q) return undefined;
+    if (/^\d+$/.test(q)) {
+      const num = Number(q);
+      const porPrefixo = lista.find(p => extrairCodigoPizza(p.nome) === num);
+      if (porPrefixo) return porPrefixo;
+      const porId = lista.find(p => p.id === num);
+      if (porId) return porId;
+    }
+    const qLower = q.toLowerCase();
+    return lista.find(p => p.nome.toLowerCase().includes(qLower));
+  };
+
+  const filtrarListaPorTermo = (lista: Produto[], termo: string): Produto[] => {
+    const q = termo.trim();
+    if (!q) return lista;
+    if (/^\d+$/.test(q)) {
+      const numStr = String(Number(q));
+      return lista.filter(p => {
+        const cod = extrairCodigoPizza(p.nome);
+        return (cod !== null && String(cod).startsWith(numStr)) || String(p.id) === numStr || p.nome.toLowerCase().includes(q);
+      });
+    }
+    return lista.filter(p => p.nome.toLowerCase().includes(q.toLowerCase()));
+  };
+
+  const saboresPizza1 = filtrarListaPorTermo(saboresPizza, buscaSabor1);
+  const saboresPizza2 = filtrarListaPorTermo(saboresPizza, buscaSabor2);
   const [sabor1Id, setSabor1Id] = useState<number>(() => saboresPizza[0]?.id || produtos[0]?.id || 0);
   const [sabor2Id, setSabor2Id] = useState<number>(0);
+
+  const mapearSaborParaTamanho = (idAtual: number, novaLista: Produto[]): number => {
+    if (!idAtual) return 0;
+    const atual = produtos.find(p => p.id === idAtual);
+    if (!atual) return novaLista[0]?.id || 0;
+    const cod = extrairCodigoPizza(atual.nome);
+    if (cod !== null) {
+      const mesmoCod = novaLista.find(p => extrairCodigoPizza(p.nome) === cod);
+      if (mesmoCod) return mesmoCod.id;
+    }
+    const nomeBase = atual.nome.replace(/^0*\d+\s*-\s*/, '').replace(/\s*\(broto\)\s*/i, '').trim().toLowerCase();
+    const mesmoNome = novaLista.find(p => p.nome.toLowerCase().includes(nomeBase));
+    return mesmoNome?.id || novaLista[0]?.id || 0;
+  };
 
   const alterarTamanhoPizza = (novo: 'Grande' | 'Broto') => {
     setTamanhoPizza(novo);
     const lista = filtrarSaboresBuilder(novo, tipoPizzaBuilder);
-    setSabor1Id(lista[0]?.id || 0);
-    setSabor2Id(0);
+    setSabor1Id(mapearSaborParaTamanho(sabor1Id, lista) || lista[0]?.id || 0);
+    setSabor2Id(sabor2Id > 0 ? mapearSaborParaTamanho(sabor2Id, lista) : 0);
   };
 
   const alterarTipoPizzaBuilder = (novoTipo: 'Todas' | 'Salgadas' | 'Doces') => {
     setTipoPizzaBuilder(novoTipo);
+    setBuscaSabor1('');
+    setBuscaSabor2('');
     const lista = filtrarSaboresBuilder(tamanhoPizza, novoTipo);
     setSabor1Id(lista[0]?.id || 0);
     setSabor2Id(0);
@@ -232,7 +333,8 @@ export function OmniVendasPdv({
     return b ? { ...pizza, nome: `${pizza.nome} + ${b.nome}`, preco: Number((pizza.preco + b.preco).toFixed(2)) } : pizza;
   };
 
-  const adicionar = (produto: Produto, obsExtra = '', avNomeExtra = '', avValorExtra = 0) => {
+  const adicionar = (produto: Produto, obsExtra = '', avNomeExtra = '', avValorExtra = 0, qtdExtra = 1) => {
+    const qtdAdicionar = Math.max(1, Math.floor(Number(qtdExtra) || 1));
     let itemFinal = aplicarBorda(produto);
     if (itemFinal !== produto) setBordaId(0);
     const avNome = (avNomeExtra || avulsoBuilderNome).trim();
@@ -255,9 +357,9 @@ export function OmniVendasPdv({
       );
       if (idx >= 0) {
         if (isPizza) setItemAvulsoAberto(idx);
-        return prev.map((item, k) => (k === idx ? { ...item, qtd: item.qtd + 1 } : item));
+        return prev.map((item, k) => (k === idx ? { ...item, qtd: item.qtd + qtdAdicionar } : item));
       }
-      const next = [...prev, { produto: itemFinal, qtd: 1, observacao: obsFinal }];
+      const next = [...prev, { produto: itemFinal, qtd: qtdAdicionar, observacao: obsFinal }];
       if (isPizza) setItemAvulsoAberto(next.length - 1);
       return next;
     });
@@ -293,9 +395,14 @@ export function OmniVendasPdv({
   const adicionarPizzaMontada = () => {
     const p1 = produtos.find(p => p.id === Number(sabor1Id)) || saboresPizza[0];
     if (!p1) return;
+    const qtd = Math.max(1, qtdBuilder);
     if (!sabor2Id || Number(sabor2Id) === 0 || Number(sabor2Id) === p1.id) {
-      adicionar(p1);
+      adicionar(p1, '', '', 0, qtd);
       setObsBuilder2('');
+      setBuscaSabor1('');
+      setBuscaSabor2('');
+      setSabor2Id(0);
+      setQtdBuilder(1);
       return;
     }
     const p2 = produtos.find(p => p.id === Number(sabor2Id)) || p1;
@@ -306,8 +413,25 @@ export function OmniVendasPdv({
     const parte2 = `1/2 ${p2.nome}${obs2 ? ` (Obs: ${obs2})` : ''}`;
     setObsBuilder('');
     setObsBuilder2('');
-    adicionar({ ...base, nome: `${parte1} + ${parte2}`, preco: Math.max(p1.preco, p2.preco) });
+    setBuscaSabor1('');
+    setBuscaSabor2('');
+    setSabor2Id(0);
+    setQtdBuilder(1);
+    adicionar({ ...base, nome: `${parte1} + ${parte2}`, preco: Math.max(p1.preco, p2.preco) }, '', '', 0, qtd);
   };
+
+  const valorPreviewPizza = (() => {
+    const p1 = produtos.find(p => p.id === Number(sabor1Id)) || saboresPizza[0];
+    if (!p1) return 0;
+    const p2 = sabor2Id > 0 ? produtos.find(p => p.id === Number(sabor2Id)) : undefined;
+    let unit = p2 ? Math.max(p1.preco, p2.preco) : p1.preco;
+    if (bordaId > 0) {
+      const b = bordas.find(x => x.id === bordaId);
+      if (b) unit += b.preco;
+    }
+    if (avulsoBuilderNome.trim()) unit += parseValor(avulsoBuilderValor);
+    return Number((unit * Math.max(1, qtdBuilder)).toFixed(2));
+  })();
 
   const remover = (id: number, nome: string) =>
     setCarrinho(prev => prev.filter(i => !(i.produto.id === id && i.produto.nome === nome)));
@@ -327,14 +451,96 @@ export function OmniVendasPdv({
   const valorPagoNum = parseValor(valorPago);
   const troco = valorPagoNum > total ? valorPagoNum - total : 0;
 
+  const abrirEdicaoDiretaComanda = () => {
+    setEditandoDireto(true);
+  };
+
+  const salvarEdicaoDiretaComanda = async (patch: PatchComanda) => {
+    if (!comandaVisualizada || patch.itens.length === 0) return;
+    setSalvando(true);
+    try {
+      const res = await fetch('/api/vendas', {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ id: comandaVisualizada.id, reimprimir: true, ...patch })
+      });
+      const data = await res.json();
+      if (data.ok && data.venda) {
+        setComandaVisualizada(data.venda);
+        setEditandoDireto(false);
+        imprimirComandaNoNavegador(data.venda, nomeEmpresa, viasComanda, opcoesImpressao);
+        onAtualizar();
+      }
+    } finally {
+      setSalvando(false);
+    }
+  };
+
+  const carregarPedidoParaEdicao = (v: Venda) => {
+    setPedidoEmEdicaoId(v.id);
+    setClienteNome(v.clienteNome || 'Consumidor Balcão');
+    setClienteTel(v.clienteTelefone || '');
+    setModalidade(v.modalidade);
+    setPagamento(v.pagamento || '');
+    setEndereco(v.endereco || '');
+    setBairro(v.bairro || '');
+    setLoja(v.loja || lojaPadrao);
+    setMotoboy(v.motoboy || '');
+    setObservacaoPedido(v.observacao || '');
+    setTaxaEntrega(v.taxaEntrega ? String(v.taxaEntrega) : '');
+    setDesconto(v.desconto ? String(v.desconto) : '');
+    setValorPago(v.valorPago ? String(v.valorPago) : '');
+    setMostrarEnderecoBalcao(Boolean(v.endereco || v.bairro));
+    setCarrinho(
+      v.itens.map(it => {
+        const prod = produtos.find(p => p.id === it.produtoId) || {
+          id: it.produtoId,
+          nome: it.nome,
+          categoria: 'Geral',
+          preco: it.precoUnit,
+          estoque: 99,
+          descricao: '',
+          imagem: ''
+        };
+        return {
+          produto: { ...prod, nome: it.nome, preco: it.precoUnit },
+          qtd: it.qtd,
+          observacao: it.observacao || ''
+        };
+      })
+    );
+    setComandaVisualizada(null);
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
+  const cancelarEdicaoPedido = () => {
+    setPedidoEmEdicaoId(null);
+    setCarrinho([]);
+    setClienteNome('Consumidor Balcão');
+    setClienteTel('');
+    setClienteSelecionadoId(null);
+    setEndereco('');
+    setBairro('');
+    setLoja(lojaPadrao);
+    setObservacaoPedido('');
+    setTaxaEntrega('');
+    setDesconto('');
+    setValorPago('');
+    setMotoboy('');
+    setModalidade('balcao');
+    setPagamento('');
+  };
+
   const finalizarVenda = async () => {
     if (carrinho.length === 0 || !pagamento.trim()) return;
     setSalvando(true);
     try {
+      const editando = Boolean(pedidoEmEdicaoId);
       const res = await fetch('/api/vendas', {
-        method: 'POST',
+        method: editando ? 'PATCH' : 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
+          ...(editando ? { id: pedidoEmEdicaoId, reimprimir: true } : {}),
           clienteNome,
           clienteTelefone: clienteTel,
           modalidade,
@@ -359,23 +565,10 @@ export function OmniVendasPdv({
       const data = await res.json();
       if (data.ok) {
         idsConhecidosRef.current.add(data.venda.id);
-        imprimirComandaNoNavegador(data.venda, nomeEmpresa);
+        imprimirComandaNoNavegador(data.venda, nomeEmpresa, viasComanda, opcoesImpressao);
         setPreviaComandaAberta(false);
         setUltimoPedidoOk(data.venda.id);
-        setCarrinho([]);
-        setClienteNome('Consumidor Balcão');
-        setClienteTel('');
-        setClienteSelecionadoId(null);
-        setEndereco('');
-        setBairro('');
-        setLoja(lojaPadrao);
-        setObservacaoPedido('');
-        setTaxaEntrega('');
-        setDesconto('');
-        setValorPago('');
-        setMotoboy('');
-        setModalidade('balcao');
-        setPagamento('');
+        cancelarEdicaoPedido();
         setTimeout(() => setUltimoPedidoOk(null), 4000);
         onAtualizar();
       }
@@ -424,7 +617,7 @@ export function OmniVendasPdv({
   const reimprimirBematech = async (id: string) => {
     const alvo = vendas.find(x => x.id === id) || (comandaVisualizada?.id === id ? comandaVisualizada : null);
     if (alvo) {
-      imprimirComandaNoNavegador(alvo, nomeEmpresa);
+      imprimirComandaNoNavegador(alvo, nomeEmpresa, viasComanda, opcoesImpressao);
     }
     await fetch('/api/vendas', {
       method: 'PATCH',
@@ -463,15 +656,11 @@ export function OmniVendasPdv({
     const detectado = detectarBairroNoEndereco(valor, bairrosLoja);
     if (detectado) {
       setBairro(detectado);
-      setLoja(bairrosLoja[detectado]);
     }
   };
 
   const aoSelecionarBairro = (b: string) => {
     setBairro(b);
-    if (b && bairrosLoja[b]) {
-      setLoja(bairrosLoja[b]);
-    }
   };
 
   const alternarBairroLoja = async (nomeBairro: string, novaLoja: LojaId) => {
@@ -538,6 +727,10 @@ export function OmniVendasPdv({
       setTimeout(() => setClienteSalvoMsg(null), 3000);
       return;
     }
+    const enderecoFinal =
+      bairro.trim() && !endereco.toLowerCase().includes(bairro.trim().toLowerCase())
+        ? `${endereco.trim()}${endereco.trim() ? ' - ' : ''}${bairro.trim()}`
+        : endereco.trim();
     const res = await fetch('/api/clientes', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -545,7 +738,8 @@ export function OmniVendasPdv({
         idOriginal: clienteSelecionadoId || undefined,
         nome: clienteNome.trim(),
         telefone: telLimpo,
-        endereco: endereco.trim()
+        endereco: enderecoFinal,
+        bairro: bairro.trim()
       })
     });
     const data = await res.json();
@@ -559,16 +753,47 @@ export function OmniVendasPdv({
 
   return (
     <div className="space-y-5">
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-4 no-print">
-        <div className="lg:col-span-2 bg-white rounded-2xl border border-zinc-200 p-5 shadow-xs">
+      <div className="grid grid-cols-1 lg:grid-cols-[1fr_345px] gap-4 no-print">
+        <div className="bg-white rounded-2xl border border-zinc-200 p-5 shadow-xs">
           <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
             <h2 className="text-base font-extrabold text-zinc-900">PDV • Catálogo Rápido</h2>
             <div className="flex flex-wrap items-center gap-2">
+              <div className="inline-flex items-center gap-1 bg-zinc-100 border border-zinc-200 rounded-lg p-0.5 text-[11px] font-bold" title="Quantidade de comandas impressas por pedido">
+                <span className="px-1.5 text-zinc-600">🖨️ Comandas:</span>
+                {([1, 2] as const).map(qtd => (
+                  <button
+                    key={qtd}
+                    type="button"
+                    onClick={() => alterarViasComanda(qtd)}
+                    className={`px-2 py-1 rounded-md transition ${
+                      viasComanda === qtd ? 'bg-[#8B0029] text-white shadow-xs' : 'text-zinc-700 hover:bg-zinc-200'
+                    }`}
+                  >
+                    {qtd} {qtd === 1 ? 'via' : 'vias'}
+                  </button>
+                ))}
+              </div>
+              <div className="inline-flex items-center gap-1 bg-zinc-100 border border-zinc-200 rounded-lg p-0.5 text-[11px] font-bold" title="Formato da comanda impressa">
+                {(['anota', 'classico'] as const).map(m => (
+                  <button
+                    key={m}
+                    type="button"
+                    onClick={() => alterarModeloComanda(m)}
+                    className={`px-2 py-1 rounded-md transition ${
+                      modeloComanda === m ? 'bg-[#8B0029] text-white shadow-xs' : 'text-zinc-700 hover:bg-zinc-200'
+                    }`}
+                  >
+                    {m === 'anota' ? 'Anota AI' : 'Clássico'}
+                  </button>
+                ))}
+              </div>
               <OmniFechamentoCaixa
                 vendas={vendas}
+                movimentacoes={movimentacoes}
                 whatsappDonoInicial={whatsappDono}
                 camilaWebhookInicial={camilaWebhookUrl}
                 caixaAbertura={caixaAbertura}
+                lojaAtiva={lojaPadrao}
                 onAtualizar={onAtualizar}
               />
               <button
@@ -615,25 +840,104 @@ export function OmniVendasPdv({
                   </div>
                 </div>
               </div>
-              <div className="grid grid-cols-1 sm:grid-cols-6 gap-2 items-center">
-                <select value={sabor1Id} onChange={e => setSabor1Id(Number(e.target.value))} className="sm:col-span-2 bg-white border border-zinc-300 rounded-lg px-2.5 py-2 font-semibold">
-                  {saboresPizza.map(p => (
-                    <option key={p.id} value={p.id}>
-                      {sabor2Id > 0 ? `1/2 ${p.nome}` : p.nome} (R$ {p.preco.toFixed(2)})
-                    </option>
-                  ))}
-                </select>
-                <select value={sabor2Id} onChange={e => setSabor2Id(Number(e.target.value))} className="sm:col-span-2 bg-white border border-zinc-300 rounded-lg px-2.5 py-2 font-semibold">
-                  <option value={0}>Pizza Inteira (apenas 1 sabor)</option>
-                  {saboresPizza.map(p => <option key={p.id} value={p.id}>1/2 {p.nome} (R$ {p.preco.toFixed(2)})</option>)}
-                </select>
-                <select value={bordaId} onChange={e => setBordaId(Number(e.target.value))} className="sm:col-span-1 bg-white border border-zinc-300 rounded-lg px-2 py-2 font-semibold">
+              <div className="grid grid-cols-1 sm:grid-cols-12 gap-2 items-end">
+                <div className="sm:col-span-6 space-y-1">
+                  <div className="relative">
+                    <Search className="w-3.5 h-3.5 text-zinc-400 absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                    <input
+                      value={buscaSabor1}
+                      onChange={e => {
+                        const q = e.target.value;
+                        setBuscaSabor1(q);
+                        const match = buscarPizzaPorCodigoOuTexto(saboresPizza, q);
+                        if (match) setSabor1Id(match.id);
+                      }}
+                      onKeyDown={e => {
+                        if (e.key === 'Enter') {
+                          e.preventDefault();
+                          const match = buscarPizzaPorCodigoOuTexto(saboresPizza, buscaSabor1);
+                          if (match) setSabor1Id(match.id);
+                        }
+                      }}
+                      placeholder="Cód ou nome 1º sabor (ex: 73, Calabresa)..."
+                      className="w-full bg-white border border-zinc-300 focus:border-[#8B0029] rounded-lg pl-8 pr-2 py-1.5 text-[11px] font-semibold outline-none"
+                    />
+                  </div>
+                  <select value={sabor1Id} onChange={e => setSabor1Id(Number(e.target.value))} className="w-full bg-white border border-zinc-300 rounded-lg px-2.5 py-2 font-semibold">
+                    {saboresPizza1.map(p => (
+                      <option key={p.id} value={p.id}>
+                        {sabor2Id > 0 ? `1/2 ${p.nome}` : p.nome} (R$ {p.preco.toFixed(2)})
+                      </option>
+                    ))}
+                    {saboresPizza1.length === 0 && <option value={0}>Nenhum sabor encontrado</option>}
+                  </select>
+                </div>
+                <div className="sm:col-span-6 space-y-1">
+                  <div className="relative">
+                    <Search className="w-3.5 h-3.5 text-zinc-400 absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                    <input
+                      value={buscaSabor2}
+                      onChange={e => {
+                        const q = e.target.value;
+                        setBuscaSabor2(q);
+                        if (!q.trim()) {
+                          setSabor2Id(0);
+                          return;
+                        }
+                        const match = buscarPizzaPorCodigoOuTexto(saboresPizza, q);
+                        if (match) setSabor2Id(match.id);
+                      }}
+                      onKeyDown={e => {
+                        if (e.key === 'Enter') {
+                          e.preventDefault();
+                          if (buscaSabor2.trim()) {
+                            const match = buscarPizzaPorCodigoOuTexto(saboresPizza, buscaSabor2);
+                            if (match) setSabor2Id(match.id);
+                          }
+                          adicionarPizzaMontada();
+                        }
+                      }}
+                      placeholder="Cód ou nome 2º sabor 1/2 (vazio = Inteira)..."
+                      className="w-full bg-white border border-zinc-300 focus:border-[#8B0029] rounded-lg pl-8 pr-2 py-1.5 text-[11px] font-semibold outline-none"
+                    />
+                  </div>
+                  <select value={sabor2Id} onChange={e => setSabor2Id(Number(e.target.value))} className="w-full bg-white border border-zinc-300 rounded-lg px-2.5 py-2 font-semibold">
+                    <option value={0}>Pizza Inteira (apenas 1 sabor)</option>
+                    {saboresPizza2.map(p => <option key={p.id} value={p.id}>1/2 {p.nome} (R$ {p.preco.toFixed(2)})</option>)}
+                  </select>
+                </div>
+              </div>
+              <div className="grid grid-cols-2 sm:grid-cols-12 gap-2 items-center pt-0.5">
+                <div className="sm:col-span-2 flex items-center gap-1.5 bg-white border border-zinc-300 rounded-lg px-2 py-1.5">
+                  <span className="text-[11px] font-bold text-zinc-500">Qtd:</span>
+                  <input
+                    type="number"
+                    min={1}
+                    value={qtdBuilder}
+                    onChange={e => setQtdBuilder(Math.max(1, Number(e.target.value) || 1))}
+                    className="w-full font-black text-zinc-900 outline-none bg-transparent"
+                  />
+                </div>
+                <div className="sm:col-span-2 bg-white border border-zinc-300 rounded-lg px-2.5 py-1.5 flex items-center justify-between">
+                  <span className="text-[11px] font-bold text-zinc-500">Valor:</span>
+                  <span className="font-black text-[#8B0029]">R$ {valorPreviewPizza.toFixed(2)}</span>
+                </div>
+                <label className="sm:col-span-2 flex items-center gap-1.5 bg-white border border-zinc-300 rounded-lg px-2.5 py-1.5 cursor-pointer select-none font-bold text-zinc-800 hover:border-[#8B0029]">
+                  <input
+                    type="checkbox"
+                    checked={tamanhoPizza === 'Broto'}
+                    onChange={e => alterarTamanhoPizza(e.target.checked ? 'Broto' : 'Grande')}
+                    className="accent-[#8B0029] w-3.5 h-3.5"
+                  />
+                  <span>Broto</span>
+                </label>
+                <select value={bordaId} onChange={e => setBordaId(Number(e.target.value))} className="sm:col-span-3 bg-white border border-zinc-300 rounded-lg px-2 py-1.5 font-semibold">
                   <option value={0}>Borda Grátis</option>
                   <option value={-1}>Sem Borda</option>
                   <option value={-2}>Borda Falsa</option>
                   {bordas.map(b => <option key={b.id} value={b.id}>{b.nome.replace(/^Borda\s+(de\s+)?/i, '')} (+R$ {b.preco.toFixed(2)})</option>)}
                 </select>
-                <button type="button" onClick={adicionarPizzaMontada} className="bg-[#8B0029] hover:bg-[#A50034] text-white font-bold rounded-lg py-2 px-3 transition">
+                <button type="button" onClick={adicionarPizzaMontada} className="col-span-2 sm:col-span-3 bg-[#8B0029] hover:bg-[#A50034] text-white font-bold rounded-lg py-2 px-3 transition">
                   + Add Pizza
                 </button>
               </div>
@@ -717,14 +1021,16 @@ export function OmniVendasPdv({
               <button
                 key={p.id}
                 onClick={() => adicionar(p)}
-                className="text-left p-3.5 rounded-xl border border-zinc-200 hover:border-[#8B0029] hover:bg-rose-50/40 transition flex items-center justify-between"
+                className="text-left p-3 rounded-xl border border-zinc-200 hover:border-[#8B0029] hover:bg-rose-50/40 transition flex items-center justify-between gap-2"
               >
-                <div>
-                  <div className="font-bold text-sm text-zinc-900">{p.nome}</div>
-                  <div className="text-xs text-zinc-500">{p.categoria} • Estoque: {p.estoque}</div>
+                <div className="min-w-0">
+                  <div className="font-bold text-sm text-zinc-900 truncate">{p.nome}</div>
+                  <div className="text-[11px] text-zinc-500">{p.categoria} • Estoque: {p.estoque}</div>
                 </div>
-                <div className="text-right">
-                  <div className="font-black text-sm text-[#8B0029]">R$ {p.preco.toFixed(2)}</div>
+                <div className="text-right shrink-0 flex flex-col items-end gap-1">
+                  <div className="px-2 py-0.5 rounded-md bg-[#8B0029] text-white font-black text-xs shadow-xs">
+                    R$ {p.preco.toFixed(2)}
+                  </div>
                   <span className="inline-flex items-center gap-1 text-[11px] font-bold text-zinc-500">
                     <Plus className="w-3 h-3" /> Add
                   </span>
@@ -734,15 +1040,27 @@ export function OmniVendasPdv({
           </div>
         </div>
 
-        <div className="bg-white rounded-2xl border border-zinc-200 p-5 shadow-xs flex flex-col justify-between gap-3">
+        <div className="bg-white rounded-2xl border border-zinc-200 p-3.5 shadow-xs flex flex-col justify-between gap-2">
           <div>
-            <div className="flex items-center justify-between gap-2 mb-3">
-              <h2 className="text-base font-extrabold text-zinc-900">Resumo da Venda</h2>
-              <span className="text-[10px] font-bold text-zinc-500 bg-zinc-100 px-2 py-0.5 rounded-md">
-                F2 Cliente • F9 Finalizar
-              </span>
+            <div className="flex items-center justify-between gap-2 mb-2">
+              <h2 className="text-sm font-extrabold text-zinc-900">
+                {pedidoEmEdicaoId ? `✏️ Editando #${pedidoEmEdicaoId}` : 'Resumo da Venda'}
+              </h2>
+              {pedidoEmEdicaoId ? (
+                <button
+                  type="button"
+                  onClick={cancelarEdicaoPedido}
+                  className="text-[10px] font-bold text-rose-600 bg-rose-50 border border-rose-200 px-2 py-0.5 rounded-md"
+                >
+                  Cancelar Edição
+                </button>
+              ) : (
+                <span className="text-[10px] font-bold text-zinc-500 bg-zinc-100 px-2 py-0.5 rounded-md">
+                  F2 Cliente • F9 Finalizar
+                </span>
+              )}
             </div>
-            <div className="space-y-2 text-xs mb-3">
+            <div className="space-y-1.5 text-[11px] mb-2">
               <div className="relative">
                 <div className="flex gap-1.5">
                   <div className="relative flex-1">
@@ -791,6 +1109,8 @@ export function OmniVendasPdv({
                       setClienteNome('');
                       setClienteTel('');
                       setEndereco('');
+                      setBairro('');
+                      setMostrarEnderecoBalcao(true);
                       setMostrarSugestoesCliente(false);
                     }}
                     title="Limpar para cadastrar novo cliente"
@@ -847,91 +1167,129 @@ export function OmniVendasPdv({
                   <option value="Pago iFood">Pago iFood</option>
                 </select>
               </div>
-              <div className="grid grid-cols-2 gap-2">
-                <select value={modalidade} onChange={e => setModalidade(e.target.value as 'balcao' | 'entrega' | 'retirada')} className="border border-zinc-300 rounded-lg px-3 py-2">
-                  <option value="balcao">Balcão</option><option value="entrega">Delivery / Entrega</option><option value="retirada">Retirada</option>
-                </select>
-                {modalidade === 'entrega' ? (
-                  <select value={motoboy} onChange={e => setMotoboy(e.target.value)} className="border border-zinc-300 rounded-lg px-2 py-2 font-semibold">
-                    <option value="">Motoboy (opcional)</option>
-                    {motoboys.map(m => (
-                      <option key={m} value={m}>{m}</option>
-                    ))}
-                  </select>
-                ) : (
-                  <div className="border border-zinc-200 bg-zinc-50 rounded-lg px-3 py-2 text-zinc-400 flex items-center">
-                    Sem entrega
-                  </div>
-                )}
+              <div className="grid grid-cols-3 gap-1.5">
+                {([
+                  { id: 'balcao', label: 'Balcão' },
+                  { id: 'entrega', label: 'Delivery' },
+                  { id: 'retirada', label: 'Retirada' }
+                ] as const).map(m => (
+                  <button
+                    key={m.id}
+                    type="button"
+                    onClick={() => setModalidade(m.id)}
+                    className={`py-2 px-2 rounded-lg text-xs font-bold border transition ${
+                      modalidade === m.id
+                        ? 'bg-[#8B0029] text-white border-[#D00032] shadow-xs'
+                        : 'bg-zinc-50 text-zinc-700 border-zinc-300 hover:border-[#8B0029]'
+                    }`}
+                  >
+                    {m.label}
+                  </button>
+                ))}
               </div>
-              <input value={endereco} onChange={e => aoAlterarEndereco(e.target.value)} placeholder="Endereço completo (novo ou cadastrado)" className="w-full border border-zinc-300 rounded-lg px-3 py-2" />
-              <div className="grid grid-cols-2 gap-2">
-                <div className="relative">
-                  <Search className="w-3.5 h-3.5 text-zinc-400 absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
-                  <input
-                    value={bairro}
-                    onChange={e => {
-                      aoSelecionarBairro(e.target.value);
-                      setMostrarSugestoesBairro(true);
-                    }}
-                    onFocus={() => setMostrarSugestoesBairro(true)}
-                    onBlur={() => setTimeout(() => setMostrarSugestoesBairro(false), 180)}
-                    placeholder="🔍 Buscar ou digitar bairro..."
-                    className="w-full border border-zinc-300 rounded-lg pl-8 pr-2 py-2 outline-none focus:border-[#8B0029]"
-                  />
-                  {mostrarSugestoesBairro && (
-                    <div className="absolute left-0 right-0 mt-1 bg-white border border-zinc-300 rounded-xl shadow-lg z-30 max-h-44 overflow-y-auto divide-y divide-zinc-100">
-                      {bairrosOrdenados
-                        .filter(b =>
-                          b
-                            .toLowerCase()
-                            .normalize('NFD')
-                            .replace(/[\u0300-\u036f]/g, '')
-                            .includes(
-                              bairro
-                                .trim()
+              {modalidade === 'entrega' && (
+                <select value={motoboy} onChange={e => setMotoboy(e.target.value)} className="w-full border border-zinc-300 rounded-lg px-3 py-2 font-semibold">
+                  <option value="">Motoboy (opcional)</option>
+                  {motoboys.map(m => (
+                    <option key={m} value={m}>{m}</option>
+                  ))}
+                </select>
+              )}
+              {modalidade === 'balcao' && !mostrarEnderecoBalcao ? (
+                <div className="grid grid-cols-2 gap-1.5">
+                  <button
+                    type="button"
+                    onClick={() => setMostrarEnderecoBalcao(true)}
+                    className="border border-zinc-300 rounded-lg px-2 py-1.5 text-[11px] font-bold text-zinc-700 hover:border-[#8B0029] text-left truncate"
+                  >
+                    + Endereço / Bairro
+                  </button>
+                  <select value={loja} onChange={e => setLoja(e.target.value as LojaId)} className="border border-zinc-300 rounded-lg px-2 py-1.5 font-bold text-[#8B0029]">
+                    <option value="Loja 1">Direcionar: Loja 1</option>
+                    <option value="Loja 2">Direcionar: Loja 2</option>
+                  </select>
+                </div>
+              ) : (
+                <>
+                  <input value={endereco} onChange={e => aoAlterarEndereco(e.target.value)} placeholder="Endereço completo (novo ou cadastrado)" className="w-full border border-zinc-300 rounded-lg px-2.5 py-1.5" />
+                  <div className="grid grid-cols-2 gap-1.5">
+                    <div className="relative">
+                      <Search className="w-3.5 h-3.5 text-zinc-400 absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                      <input
+                        value={bairro}
+                        onChange={e => {
+                          aoSelecionarBairro(e.target.value);
+                          setMostrarSugestoesBairro(true);
+                        }}
+                        onFocus={() => setMostrarSugestoesBairro(true)}
+                        onBlur={() => setTimeout(() => setMostrarSugestoesBairro(false), 180)}
+                        placeholder="Buscar ou digitar bairro..."
+                        className="w-full border border-zinc-300 rounded-lg pl-8 pr-2 py-1.5 outline-none focus:border-[#8B0029]"
+                      />
+                      {mostrarSugestoesBairro && (
+                        <div className="absolute left-0 right-0 mt-1 bg-white border border-zinc-300 rounded-xl shadow-lg z-30 max-h-44 overflow-y-auto divide-y divide-zinc-100">
+                          {bairrosOrdenados
+                            .filter(b =>
+                              b
                                 .toLowerCase()
                                 .normalize('NFD')
                                 .replace(/[\u0300-\u036f]/g, '')
+                                .includes(
+                                  bairro
+                                    .trim()
+                                    .toLowerCase()
+                                    .normalize('NFD')
+                                    .replace(/[\u0300-\u036f]/g, '')
+                                )
                             )
-                        )
-                        .slice(0, 30)
-                        .map(b => (
-                          <button
-                            key={b}
-                            type="button"
-                            onMouseDown={e => {
-                              e.preventDefault();
-                              aoSelecionarBairro(b);
-                              setMostrarSugestoesBairro(false);
-                            }}
-                            className="w-full text-left px-3 py-2 hover:bg-rose-50 text-xs flex items-center justify-between gap-2"
-                          >
-                            <span className="font-semibold text-zinc-900 truncate">{b}</span>
-                            <span className="text-[10px] font-bold text-[#8B0029] shrink-0">{bairrosLoja[b]}</span>
-                          </button>
-                        ))}
+                            .slice(0, 30)
+                            .map(b => (
+                              <button
+                                key={b}
+                                type="button"
+                                onMouseDown={e => {
+                                  e.preventDefault();
+                                  aoSelecionarBairro(b);
+                                  setMostrarSugestoesBairro(false);
+                                }}
+                                className="w-full text-left px-3 py-2 hover:bg-rose-50 text-xs flex items-center justify-between gap-2"
+                              >
+                                <span className="font-semibold text-zinc-900 truncate">{b}</span>
+                                <span className="text-[10px] font-bold text-[#8B0029] shrink-0">{bairrosLoja[b]}</span>
+                              </button>
+                            ))}
+                        </div>
+                      )}
                     </div>
-                  )}
-                </div>
-                <select value={loja} onChange={e => setLoja(e.target.value as LojaId)} className="border border-zinc-300 rounded-lg px-2 py-2 font-bold text-[#8B0029]">
-                  <option value="Loja 1">Direcionar: Loja 1</option>
-                  <option value="Loja 2">Direcionar: Loja 2</option>
-                </select>
-              </div>
-              <div className="flex items-center justify-between gap-2">
-                <button
-                  type="button"
-                  onClick={salvarClienteNovo}
-                  className="px-3 py-1.5 rounded-lg bg-zinc-900 hover:bg-[#8B0029] text-white font-bold text-[11px] transition"
-                >
-                  {clienteSelecionadoId ? '✏️ Salvar Edição do Contato' : '+ Salvar Cliente / Endereço'}
-                </button>
-                {clienteSalvoMsg && <span className="text-[11px] font-bold text-emerald-700">{clienteSalvoMsg}</span>}
-              </div>
+                    <select value={loja} onChange={e => setLoja(e.target.value as LojaId)} className="border border-zinc-300 rounded-lg px-2 py-1.5 font-bold text-[#8B0029]">
+                      <option value="Loja 1">Direcionar: Loja 1</option>
+                      <option value="Loja 2">Direcionar: Loja 2</option>
+                    </select>
+                  </div>
+                  <div className="flex items-center justify-between gap-2">
+                    <button
+                      type="button"
+                      onClick={salvarClienteNovo}
+                      className="px-2.5 py-1 rounded-lg border border-[#8B0029] bg-[#8B0029]/15 text-[#8B0029] hover:bg-[#8B0029] hover:text-white font-bold text-[11px] transition"
+                    >
+                      {clienteSelecionadoId ? '✏️ Salvar Edição do Contato' : '+ Salvar Cliente / Endereço'}
+                    </button>
+                    {modalidade === 'balcao' && (
+                      <button
+                        type="button"
+                        onClick={() => setMostrarEnderecoBalcao(false)}
+                        className="text-[10px] font-bold text-zinc-400 hover:text-zinc-200"
+                      >
+                        Ocultar
+                      </button>
+                    )}
+                    {clienteSalvoMsg && <span className="text-[11px] font-bold text-emerald-700">{clienteSalvoMsg}</span>}
+                  </div>
+                </>
+              )}
             </div>
 
-            <div className="space-y-2 max-h-60 overflow-y-auto border-t border-zinc-100 pt-2">
+            <div className="space-y-2 min-h-[260px] max-h-[460px] overflow-y-auto overflow-x-hidden pr-1 border-t border-zinc-100 pt-2">
               {carrinho.length === 0 && <p className="text-xs text-zinc-400">Nenhum item selecionado.</p>}
               {carrinho.map((i, idx) => (
                 <div key={`${i.produto.id}_${i.produto.nome}_${idx}`} className="space-y-1 bg-zinc-50 rounded-lg p-2 border border-zinc-100">
@@ -1102,7 +1460,7 @@ export function OmniVendasPdv({
               onClick={() => setPreviaComandaAberta(true)}
               className="w-full py-2.5 rounded-xl bg-[#8B0029] hover:bg-[#A50034] disabled:opacity-50 text-white font-bold text-sm transition"
             >
-              Conferir Comanda & Finalizar
+              {pedidoEmEdicaoId ? 'Conferir & Salvar Alteração' : 'Conferir Comanda & Finalizar'}
             </button>
           </div>
         </div>
@@ -1361,12 +1719,30 @@ export function OmniVendasPdv({
               <h3 className="text-base font-black text-zinc-900 flex items-center gap-2">
                 <Eye className="w-4 h-4 text-[#8B0029]" /> Visualizar Comanda Feita • #{comandaVisualizada.id}
               </h3>
-              <button onClick={() => setComandaVisualizada(null)} className="p-1 rounded-lg hover:bg-zinc-100">
+              <button
+                onClick={() => {
+                  setEditandoDireto(false);
+                  setComandaVisualizada(null);
+                }}
+                className="p-1 rounded-lg hover:bg-zinc-100"
+              >
                 <X className="w-4 h-4" />
               </button>
             </div>
 
-            <div className="bg-amber-50/70 border border-amber-200 rounded-xl p-4 font-mono text-xs text-zinc-900 space-y-1.5 max-h-[60vh] overflow-y-auto">
+            {editandoDireto ? (
+              <OmniEditorComanda
+                venda={comandaVisualizada}
+                produtos={produtos}
+                motoboys={motoboys}
+                podeMudarLoja={perfil === 'admin'}
+                salvando={salvando}
+                onCancelar={() => setEditandoDireto(false)}
+                onSalvar={salvarEdicaoDiretaComanda}
+              />
+            ) : (
+              <>
+                <div className="bg-amber-50/70 border border-amber-200 rounded-xl p-4 font-mono text-xs text-zinc-900 space-y-1.5 max-h-[60vh] overflow-y-auto">
               <div className="text-center font-black border-b border-dashed border-zinc-400 pb-2">
                 <div>{nomeEmpresa.toUpperCase()}</div>
                 <div className="text-[11px]">COMANDA DE PEDIDO • #{comandaVisualizada.id}</div>
@@ -1380,20 +1756,32 @@ export function OmniVendasPdv({
               {comandaVisualizada.endereco && <div><strong>END:</strong> {comandaVisualizada.endereco}</div>}
               <div className="border-t border-dashed border-zinc-400 pt-2 space-y-2">
                 <div className="font-black">ITENS:</div>
-                {comandaVisualizada.itens.map((it, idx) => (
-                  <div
-                    key={idx}
-                    className={`space-y-0.5 ${idx > 0 ? 'pt-2.5 mt-2.5 border-t border-dotted border-zinc-400' : ''}`}
-                  >
-                    <div className="flex justify-between font-bold">
-                      <span>{it.qtd}x {it.nome}</span>
-                      <span className="shrink-0 ml-2">R$ {(it.qtd * it.precoUnit).toFixed(2)}</span>
+                {comandaVisualizada.itens.map((it, idx) => {
+                  const p = parsearItemComanda(it.nome, it.observacao || '');
+                  return (
+                    <div
+                      key={idx}
+                      className={`space-y-0.5 ${idx > 0 ? 'pt-2.5 mt-2.5 border-t border-dotted border-zinc-400' : ''}`}
+                    >
+                      <div className="flex justify-between font-bold">
+                        <span>{it.qtd}x {p.pizza ? p.titulo : it.nome}</span>
+                        <span className="shrink-0 ml-2">R$ {(it.qtd * it.precoUnit).toFixed(2)}</span>
+                      </div>
+                      {p.pizza && p.sabores.map((s, si) => (
+                        <div key={si} className="pl-2 text-[11px]">
+                          - {s.texto}
+                          {s.obs && <span className="text-[#8B0029] font-bold"> (Obs: {s.obs})</span>}
+                        </div>
+                      ))}
+                      {p.extras.map((ex, ei) => (
+                        <div key={ei} className="pl-2 text-[11px] font-bold">+ {ex}</div>
+                      ))}
+                      {(p.obsItem || (!p.pizza && it.observacao?.trim())) && (
+                        <div className="text-[11px] font-bold text-[#8B0029] pl-2">OBS: {p.obsItem || it.observacao?.trim()}</div>
+                      )}
                     </div>
-                    {it.observacao?.trim() && (
-                      <div className="text-[11px] font-bold text-[#8B0029] pl-2">OBS: {it.observacao.trim()}</div>
-                    )}
-                  </div>
-                ))}
+                  );
+                })}
               </div>
               {comandaVisualizada.observacao?.trim() && (
                 <div className="border-t border-dashed border-zinc-400 pt-1.5 font-bold text-[#8B0029]">
@@ -1421,13 +1809,23 @@ export function OmniVendasPdv({
               </div>
             </div>
 
-            <div className="grid grid-cols-2 gap-2">
+            <div className="grid grid-cols-3 gap-2">
               <button
                 type="button"
-                onClick={() => setComandaVisualizada(null)}
+                onClick={() => {
+                  setEditandoDireto(false);
+                  setComandaVisualizada(null);
+                }}
                 className="py-2.5 px-3 rounded-xl bg-zinc-100 hover:bg-zinc-200 text-zinc-800 text-xs font-bold transition"
               >
                 Fechar
+              </button>
+              <button
+                type="button"
+                onClick={abrirEdicaoDiretaComanda}
+                className="py-2.5 px-3 rounded-xl bg-amber-500 hover:bg-amber-600 text-white text-xs font-black transition"
+              >
+                ✏️ Editar Comanda
               </button>
               <button
                 type="button"
@@ -1437,9 +1835,11 @@ export function OmniVendasPdv({
                 }}
                 className="py-2.5 px-3 rounded-xl bg-[#8B0029] hover:bg-[#A50034] text-white text-xs font-black inline-flex items-center justify-center gap-1.5 transition"
               >
-                <Printer className="w-3.5 h-3.5" /> Imprimir Comanda
+                <Printer className="w-3.5 h-3.5" /> Imprimir
               </button>
             </div>
+              </>
+            )}
           </div>
         </div>
       )}

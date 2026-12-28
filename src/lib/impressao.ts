@@ -89,6 +89,7 @@ export function formatarVia(venda: Venda, tituloVia: string, nomeEmpresa = 'BELL
 }
 
 function enviarTrabalhoWindows(linhas: string[], sufixo: string): void {
+  if (process.env.ENABLE_SERVER_PRINT !== 'true') return;
   const tmpTxt = path.join(os.tmpdir(), `omni_cupom_${sufixo}_${Date.now()}.txt`);
   fs.writeFileSync(tmpTxt, linhas.join('\r\n'), 'utf8');
   const psScript = `
@@ -151,6 +152,7 @@ export function imprimirComandaOmni(
   nomeEmpresa = 'BELLA PIZZA',
   duasVias = false
 ): boolean {
+  if (process.env.ENABLE_SERVER_PRINT !== 'true') return false;
   if (!forcar && process.env.AUTO_PRINT !== 'true') return false;
   if (process.platform !== 'win32') return false;
   if (duasVias) {
@@ -168,6 +170,7 @@ export function imprimirFechamentoOmni(
   qtdPedidos: number,
   nomeEmpresa = 'BELLA PIZZA'
 ): boolean {
+  if (process.env.ENABLE_SERVER_PRINT !== 'true') return false;
   if (process.platform !== 'win32') return false;
   const linhas = [
     '================================',

@@ -3,6 +3,7 @@ import { z } from 'zod';
 import { acumularResumoHistorico, arquivarVendasNoHistorico, dataLocalYYYYMMDD, lerOmniDb, salvarOmniDb } from '@/lib/store';
 import { imprimirFechamentoOmni } from '@/lib/impressao';
 import { gerarBackupExterno } from '@/lib/backup';
+import { verificarSenha } from '@/lib/auth';
 import { logger } from '@/lib/logger';
 
 const FechamentoSchema = z.object({
@@ -12,7 +13,8 @@ const FechamentoSchema = z.object({
   enviarWhatsapp: z.boolean().optional().default(false),
   whatsappDono: z.string().optional(),
   camilaWebhookUrl: z.string().optional(),
-  valorContadoGaveta: z.number().nonnegative().optional()
+  valorContadoGaveta: z.number().nonnegative().optional(),
+  senhaUsuario: z.string().optional()
 });
 
 function montarMensagemFechamento(
@@ -31,7 +33,7 @@ function montarMensagemFechamento(
 ): string {
   const linhas = [
     `*FECHAMENTO DE CAIXA - ${nomeEmpresa.toUpperCase()}*`,
-    `Data: ${new Date().toLocaleString('pt-BR')}`,
+    `Data: ${new Date().toLocaleString('pt-BR', { timeZone: 'America/Sao_Paulo' })}`,
     `Unidade: ${loja === 'Todas' ? 'Todas as Lojas' : loja}`,
     `Operador: ${operador}`,
     `Pedidos no turno: ${qtdPedidos}`,
@@ -77,6 +79,20 @@ export async function POST(req: Request) {
   const parsed = FechamentoSchema.safeParse(await req.json());
   if (!parsed.success) return NextResponse.json({ ok: false }, { status: 400 });
   const db = lerOmniDb();
+
+  if (parsed.data.zerarTurno) {
+    const usuariosAtivos = db.usuarios || [];
+    if (usuariosAtivos.length > 0) {
+      const senha = (parsed.data.senhaUsuario || '').trim();
+      const valida = senha.length > 0 && usuariosAtivos.some(u => verificarSenha(senha, u.senhaHash));
+      if (!valida) {
+        return NextResponse.json(
+          { ok: false, error: 'Senha de usuário inválida. Digite sua senha para encerrar e zerar o turno.' },
+          { status: 401 }
+        );
+      }
+    }
+  }
 
   if (parsed.data.whatsappDono !== undefined) {
     db.empresa.whatsappDono = parsed.data.whatsappDono.replace(/\D/g, '');

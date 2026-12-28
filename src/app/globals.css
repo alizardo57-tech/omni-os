@@ -4,7 +4,7 @@
   --omni-black: #0b0b0b;
   --omni-wine: #8b0029;
   --omni-wine-hover: #a50034;
-  --omni-bg: #f4f5f7;
+  --omni-bg: #faf6f2;
 }
 
 body {
@@ -17,4 +17,132 @@ body {
   .no-print {
     display: none !important;
   }
+}
+
+/* Modo Noturno — Identidade Visual Hybrid Premium Omni-OS */
+.omni-dark {
+  background-color: #0b0b0b !important;
+  color: #f5f5f7 !important;
+}
+
+.omni-dark main,
+.omni-dark .bg-\[\#F4F5F7\] {
+  background-color: #0b0b0b !important;
+}
+
+.omni-dark header {
+  background-color: #111115 !important;
+  border-color: #262630 !important;
+}
+
+.omni-dark .bg-white {
+  background-color: #15151a !important;
+  color: #f5f5f7 !important;
+  border-color: #272732 !important;
+}
+
+.omni-dark .bg-zinc-50 {
+  background-color: #1b1b22 !important;
+  border-color: #2a2a35 !important;
+}
+
+.omni-dark .bg-zinc-100 {
+  background-color: #22222b !important;
+  border-color: #30303d !important;
+}
+
+.omni-dark [class*="bg-rose-50"] {
+  background: linear-gradient(135deg, #270913 0%, #140d12 100%) !important;
+  border-color: rgba(208, 0, 50, 0.5) !important;
+}
+
+.omni-dark select[class*="bg-rose-50"] {
+  background: #1b1b23 !important;
+  color: #f5e6cc !important;
+  border-color: #d00032 !important;
+}
+
+.omni-dark .text-\[\#8B0029\] {
+  color: #ff4d79 !important;
+}
+
+.omni-dark .bg-\[\#8B0029\].text-\[\#8B0029\] {
+  color: #ffffff !important;
+}
+
+.omni-dark .bg-amber-50,
+.omni-dark .bg-amber-100 {
+  background-color: rgba(245, 158, 11, 0.14) !important;
+  border-color: rgba(245, 158, 11, 0.35) !important;
+  color: #fde68a !important;
+}
+
+.omni-dark .bg-emerald-50,
+.omni-dark .bg-emerald-100 {
+  background-color: rgba(16, 185, 129, 0.14) !important;
+  border-color: rgba(16, 185, 129, 0.35) !important;
+  color: #a7f3d0 !important;
+}
+
+.omni-dark .bg-sky-50,
+.omni-dark .bg-blue-50 {
+  background-color: rgba(56, 189, 248, 0.14) !important;
+  border-color: rgba(56, 189, 248, 0.35) !important;
+  color: #bae6fd !important;
+}
+
+.omni-dark .text-zinc-900,
+.omni-dark .text-gray-900 {
+  color: #f5e6cc !important;
+}
+
+.omni-dark .text-zinc-800 {
+  color: #f3f4f6 !important;
+}
+
+.omni-dark .text-zinc-700,
+.omni-dark .text-zinc-600 {
+  color: #c0c5cc !important;
+}
+
+.omni-dark .text-zinc-500,
+.omni-dark .text-zinc-400 {
+  color: #8f96a3 !important;
+}
+
+.omni-dark .border-zinc-200,
+.omni-dark .border-zinc-300,
+.omni-dark .border-zinc-100,
+.omni-dark .divide-zinc-100 > * + * {
+  border-color: #272732 !important;
+}
+
+.omni-dark input,
+.omni-dark select,
+.omni-dark textarea {
+  background-color: #1b1b23 !important;
+  color: #ffffff !important;
+  border-color: #383846 !important;
+}
+
+.omni-dark * {
+  scrollbar-color: #363644 #0f0f13;
+  scrollbar-width: thin;
+}
+
+.omni-dark input:focus,
+.omni-dark select:focus,
+.omni-dark textarea:focus {
+  border-color: #d00032 !important;
+}
+
+.omni-dark input::placeholder,
+.omni-dark textarea::placeholder {
+  color: #7c828d !important;
+}
+
+.omni-dark .hover\:bg-zinc-100:hover,
+.omni-dark .hover\:bg-zinc-200:hover,
+.omni-dark .hover\:bg-zinc-50:hover {
+  background-color: #282834 !important;
 }
